@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Linen Khadi Admin",
+    "slug": "lkb-admin",
+    "version": "1.0.0",
+    "scheme": "lkbadmin",
+    "orientation": "portrait",
+    "icon": "./icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.linenkhadibhandar.admin",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.linenkhadibhandar.admin"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "db50c7f1-720b-4ba8-884c-d43d2ac6574e"
+      }
+    }
+  }
+}

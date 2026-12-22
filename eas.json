@@ -1,0 +1,16 @@
+{
+  "build": {
+    "private": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_STORE_URL": "https://linen-khadi-bhandar.onrender.com"
+      }
+    }
+  }
+}

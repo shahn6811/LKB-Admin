@@ -1,0 +1,967 @@
+import React, { useState, useRef, useEffect } from "react";
+import {
+  Privacy,
+  QuickLogin,
+  Device,
+  device,
+  forget,
+  remember,
+  useAlerts,
+} from "./Device";
+import { Tools, Staff, Note, menu, Scan } from "./Tools";
+import {
+  View,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  useWindowDimensions,
+  BackHandler,
+  AppState,
+  ActivityIndicator,
+} from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+
+import { useFonts } from "expo-font";
+import { StatusBar } from "expo-status-bar";
+
+import { T, B, s, Icon, green, paper, line, clay } from "./ui";
+import { api } from "./store";
+export default function App() {
+  const [fonts, err] = useFonts({
+    Display: require("@expo-google-fonts/cormorant-garamond/600SemiBold/CormorantGaramond_600SemiBold.ttf"),
+    Sans: require("@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf"),
+    Bold: require("@expo-google-fonts/dm-sans/600SemiBold/DMSans_600SemiBold.ttf"),
+  });
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      {fonts || err ? (
+        <Privacy>
+          <Store />
+        </Privacy>
+      ) : (
+        <ActivityIndicator />
+      )}
+    </SafeAreaProvider>
+  );
+}
+
+import {
+  ScrollView,
+  RefreshControl,
+  Image,
+  Switch,
+  Modal,
+  TextInput,
+} from "react-native";
+import { Field } from "./ui";
+import { money, base } from "./store";
+import { Editor, Settings, Promotion } from "./Forms";
+const tabs = ["Today", "Products", "Orders", "Inbox", "Store"];
+const icons = ["Home", "Shop", "Bag", "Bell", "Account"];
+const pending = ["test-paid", "cod-due", "packed", "cod-review"];
+const labels = {
+  "test-paid": "New order",
+  "test-refunded": "Refunded",
+  "cod-due": "COD confirmed",
+  "cod-review": "Check COD",
+  packed: "Packed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+const date = (v) =>
+  new Date(v).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+function Login({ session, run, load, busy, team }) {
+  const [saveLogin, setSave] = useState(false);
+  const [password, set] = useState(""),
+    [code, pin] = useState("");
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[
+        s.section,
+        { flexGrow: 1, justifyContent: "center" },
+      ]}
+    >
+      <View style={hero}>
+        <T style={tag}>Linen Khadi / Bhandar</T>
+        <T style={[s.title, white]}>Store management</T>
+        <T style={white}>
+          Your catalogue, orders and customer care in one place.
+        </T>
+      </View>
+      {session?.setup ? (
+        <T>Finish owner setup on your Windows dashboard first.</T>
+      ) : session ? (
+        <View style={s.card}>
+          <T style={s.heading}>Owner sign in</T>
+          <Field
+            title="Admin password"
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete="current-password"
+            value={password}
+            onChangeText={set}
+          />
+          {session.mfa && (
+            <Field
+              title="Authenticator code"
+              keyboardType="number-pad"
+              maxLength={6}
+              value={code}
+              onChangeText={pin}
+            />
+          )}
+          <QuickLogin
+            run={run}
+            save={saveLogin}
+            setSave={setSave}
+            login={async (x) => {
+              await api("login", { ...x, code, setup: false });
+              await load();
+            }}
+          />
+          <B
+            disabled={!password || busy}
+            onPress={() =>
+              run(async () => {
+                await api("login", { password, code, setup: false });
+                set("");
+                await load();
+                if (saveLogin) await remember({ password });
+              })
+            }
+          >
+            Sign in
+          </B>
+          <B alt onPress={team}>
+            Staff sign in
+          </B>
+        </View>
+      ) : (
+        <B disabled={busy} onPress={() => run(load)}>
+          Connect to store
+        </B>
+      )}
+      <T style={[s.small, { textAlign: "center" }]}>
+        Private preview · Changes sync to the demo store
+      </T>
+    </ScrollView>
+  );
+}
+const hero = { backgroundColor: green, borderRadius: 20, padding: 22, gap: 10 },
+  white = { color: paper },
+  tag = [s.label, { color: "#f4cf99" }];
+function Store() {
+  const [staff, team] = useState(false);
+  const [d, data] = useState(null),
+    [session, auth] = useState(null),
+    [busy, wait] = useState(false),
+    [msg, note] = useState(""),
+    [screen, page] = useState("Today"),
+    [selection, select] = useState(null),
+    [query, search] = useState(""),
+    [mode, filter] = useState("All"),
+    [dialog, ask] = useState(null),
+    [limit, more] = useState(24);
+  const lock = useRef(false),
+    dirty = useRef(false),
+    width = Math.min(620, useWindowDimensions().width);
+  function nav(k, id = null, f = "All") {
+    dirty.current = false;
+    search("");
+    filter(f);
+    more(24);
+    select(id);
+    page(k);
+    note("");
+  }
+  function confirm(title, fn) {
+    ask({ title, fn });
+  }
+  function go(...args) {
+    if (busy) return;
+    if (dirty.current) confirm("Discard unsaved edits?", () => nav(...args));
+    else nav(...args);
+  }
+  function clear() {
+    data(null);
+    auth(null);
+    ask(null);
+    nav("Today");
+  }
+  async function run(fn) {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    note("");
+    try {
+      await fn();
+    } catch (e) {
+      if (e.expired) clear();
+      note(e.message);
+    } finally {
+      wait(false);
+      lock.current = false;
+    }
+  }
+  async function load() {
+    const a = await api("session");
+    if (!a.signed) {
+      clear();
+      auth(a);
+      return;
+    }
+    const r = await api("data");
+    if (r.settings.mode !== "demo") {
+      clear();
+      throw Error("Demo store only");
+    }
+    auth(a);
+    data(r);
+  }
+  const refresh = () => run(load);
+  useEffect(() => {
+    refresh();
+  }, []);
+  useEffect(() => {
+    const h = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!d || screen === "Today") return false;
+      go(parent);
+      return true;
+    });
+    const a = AppState.addEventListener("change", (v) => {
+      if (v === "active" && !lock.current)
+        run(async () => {
+          if (!dirty.current) return load();
+          if (!(await api("session")).signed) clear();
+        });
+    });
+    return () => {
+      h.remove();
+      a.remove();
+    };
+  });
+  function save(path, body, target, text = "Saved") {
+    return run(async () => {
+      await api(path, body);
+      nav(target);
+      data(null);
+      await load();
+      note(text);
+    });
+  }
+  const parent =
+    {
+      Edit: "Products",
+      Detail: "Orders",
+      Settings: "Store",
+      Featured: "Store",
+      Coupons: "Store",
+      Customers: "Store",
+    }[screen] || (menu.includes(screen) ? "Store" : "Today");
+  const {
+    products = [],
+    orders = [],
+    management: m = {},
+    settings: c = {},
+  } = d || {};
+  const low = (p) =>
+    p.active &&
+    (p.fabric
+      ? p.stock.roll < Math.min(...p.options.map(Number)) ||
+        p.stock.roll <= (m.policy?.threshold ?? 3)
+      : p.options.some((k) => p.stock[k] <= (m.policy?.threshold ?? 3)));
+  const queue = orders.filter((o) => pending.includes(o.status)),
+    issues = (m.cases || []).filter((x) =>
+      ["approved", "open"].includes(x.state),
+    ),
+    reviews = m.reviews || [],
+    alerts =
+      issues.length +
+      reviews.filter((r) => !["approved", "hidden"].includes(r.status)).length;
+  const today = orders.filter(
+    (o) =>
+      date(o.date) === date(Date.now()) &&
+      !["cancelled", "test-refunded", "pending", "failed"].includes(o.status),
+  );
+  const match = (...a) =>
+    a.join(" ").toLowerCase().includes(query.trim().toLowerCase());
+  const items = products.filter(
+    (p) =>
+      match(p.name, p.color, p.id) &&
+      (mode === "All" ||
+        (mode === "Low stock"
+          ? low(p)
+          : mode === "Hidden"
+            ? !p.active
+            : mode === "Fabric"
+              ? p.fabric
+              : !p.fabric)),
+  );
+  const list = orders.filter(
+    (o) =>
+      match(o.id, o.name, o.phone, o.status) &&
+      (mode === "All" ||
+        (mode === "To do"
+          ? pending.includes(o.status)
+          : o.status === mode.toLowerCase())),
+  );
+  const order = orders.find((o) => o.id === selection);
+  const ctx = { d, save, go, busy, run, confirm, dirty, note };
+  useAlerts((event) => {
+    if (!dirty.current) {
+      nav(
+        event === "low" ? "Products" : "Orders",
+        null,
+        event === "low" ? "Low stock" : "All",
+      );
+      refresh();
+    }
+  });
+  function controls(opts, hint) {
+    return (
+      <>
+        <Field placeholder={hint} value={query} onChangeText={search} />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 7 }}
+        >
+          {opts.map((k) => (
+            <B
+              key={k}
+              style={s.chip}
+              alt={mode !== k}
+              onPress={() => filter(k)}
+            >
+              {k}
+            </B>
+          ))}
+        </ScrollView>
+      </>
+    );
+  }
+  function row(o) {
+    return (
+      <Pressable
+        key={o.id}
+        accessibilityRole="button"
+        accessibilityLabel={"Order " + o.id}
+        onPress={() => go("Detail", o.id)}
+        style={s.card}
+      >
+        <View style={s.between}>
+          <T style={[s.price, { flex: 1 }]}>{o.name}</T>
+          <T style={s.price}>{money(o.total)}</T>
+        </View>
+        <View style={s.between}>
+          <T style={s.small}>
+            #{o.id.slice(0, 7)} · {date(o.date)}
+          </T>
+          <T style={s.link}>{labels[o.status] || o.status}</T>
+        </View>
+      </Pressable>
+    );
+  }
+  function moreRows(n) {
+    return n === 0 ? (
+      <T style={s.small}>Nothing here yet.</T>
+    ) : n > limit ? (
+      <B alt onPress={() => more(limit + 24)}>
+        Show more
+      </B>
+    ) : null;
+  }
+  const isForm = ["Edit", "Settings", "Featured", "Coupons", "Detail"].includes(
+    screen,
+  );
+  function content() {
+    if (menu.includes(screen)) return <Tools {...ctx} screen={screen} />;
+    switch (screen) {
+      case "Today":
+        return (
+          <>
+            <View style={hero}>
+              <View style={s.between}>
+                <T style={tag}>Today · IST</T>
+                <T style={[s.small, white]}>{date(Date.now())}</T>
+              </View>
+              <T style={[s.title, white, { fontSize: 40, lineHeight: 48 }]}>
+                {money(today.reduce((a, o) => a + o.total, 0))}
+              </T>
+              <T style={white}>
+                Demo order value · {today.length}{" "}
+                {today.length === 1 ? "order" : "orders"}
+              </T>
+              <View style={{ height: 1, backgroundColor: "#477061" }} />
+              <View style={s.row}>
+                {[
+                  [queue.length, "To pack or ship", "Orders", "To do"],
+                  [
+                    products.filter(low).length,
+                    "Low stock",
+                    "Products",
+                    "Low stock",
+                  ],
+                  [alerts, "Inbox", "Inbox", "All"],
+                ].map(([n, l, k, f]) => (
+                  <Pressable
+                    key={l}
+                    onPress={() => go(k, null, f)}
+                    style={{ flex: 1 }}
+                  >
+                    <T style={[s.heading, white]}>{n}</T>
+                    <T style={[s.small, white]}>{l}</T>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+            {c.paused && <T style={s.link}>Checkout is paused</T>}
+            <View style={s.row}>
+              <B style={{ flex: 1 }} onPress={() => go("Edit")}>
+                ＋ Product
+              </B>
+              <B style={{ flex: 1 }} alt onPress={() => go("Orders")}>
+                All orders
+              </B>
+            </View>
+            <View style={s.between}>
+              <T style={s.heading}>Recent orders</T>
+              <T style={s.small}>
+                {products.length}{" "}
+                {products.length === 1 ? "product" : "products"}
+              </T>
+            </View>
+            {orders.slice(0, 5).map(row)}
+            {!orders.length && <T>New orders will appear here.</T>}
+          </>
+        );
+      case "Products":
+        return (
+          <>
+            <Scan
+              found={(x) => {
+                filter("All");
+                search(x);
+              }}
+            />
+            <View style={s.between}>
+              <T style={s.heading}>{items.length} products</T>
+              <B onPress={() => go("Edit")}>Add product</B>
+            </View>
+            {controls(
+              ["All", "Low stock", "Fabric", "Ready-made", "Hidden"],
+              "Search name, colour or SKU",
+            )}
+            {items.slice(0, limit).map((p) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={"Edit " + p.id}
+                key={p.id}
+                style={[s.card, s.row, { padding: 10 }]}
+                onPress={() => go("Edit", p)}
+              >
+                {p.image && (
+                  <Image
+                    source={{ uri: base + p.image }}
+                    style={[s.img, { width: 72, height: 94 }]}
+                  />
+                )}
+                <View style={{ flex: 1, gap: 4 }}>
+                  <T style={s.small}>
+                    {p.id} · {p.active ? "Listed" : "Hidden"}
+                  </T>
+                  <T style={s.price}>{p.name}</T>
+                  <T>
+                    {money(p.price)} ·{" "}
+                    {p.fabric
+                      ? p.stock.roll + " m"
+                      : p.options.reduce((a, k) => a + p.stock[k], 0) + " pcs"}
+                  </T>
+                  {low(p) && <T style={s.link}>Low stock</T>}
+                </View>
+                <Icon name="Next" size={18} />
+              </Pressable>
+            ))}
+            {moreRows(items.length)}
+          </>
+        );
+      case "Orders":
+        return (
+          <>
+            <T style={s.title}>Orders</T>
+            {controls(
+              ["All", "To do", "Packed", "Shipped", "Delivered", "Cancelled"],
+              "Search order, name or phone",
+            )}
+            {list.slice(0, limit).map(row)}
+            {moreRows(list.length)}
+          </>
+        );
+      case "Detail":
+        return order ? <Order {...ctx} o={order} /> : <T>Order unavailable</T>;
+      case "Edit":
+        return <Editor {...ctx} p={selection} />;
+      case "Settings":
+      case "Featured":
+        return <Settings {...ctx} featured={screen === "Featured"} />;
+      case "Coupons":
+        return <Promotion {...ctx} />;
+      case "Inbox":
+        return (
+          <>
+            <T style={s.title}>Customer care</T>
+            <T style={s.heading}>Requests · {issues.length}</T>
+            {issues.map((x) => (
+              <Request key={x.id} {...ctx} x={x} />
+            ))}
+            {!issues.length && <T>No open requests.</T>}
+            <T style={s.heading}>Reviews · {reviews.length}</T>
+            {reviews.slice(0, limit).map((r) => (
+              <View key={r.member + r.sku} style={s.card}>
+                <T style={s.label}>
+                  {r.sku} · {r.status}
+                </T>
+                <T>
+                  {"★".repeat(r.stars)} {r.body}
+                </T>
+                {!!r.photo && (
+                  <Image
+                    source={{
+                      uri:
+                        base +
+                        r.photo.replace("/photos/", "/api/admin/review/"),
+                    }}
+                    style={[s.img, { height: 170 }]}
+                  />
+                )}
+                <View style={s.row}>
+                  {["approved", "hidden"].map((k) => (
+                    <B
+                      key={k}
+                      disabled={k === r.status}
+                      alt={k === "hidden"}
+                      onPress={() =>
+                        confirm("Set review to " + k + "?", () =>
+                          save(
+                            "manage",
+                            {
+                              action: "moderate",
+                              status: k,
+                              member: r.member,
+                              id: r.sku,
+                              at: r.at,
+                            },
+                            "Inbox",
+                          ),
+                        )
+                      }
+                    >
+                      {k === "approved" ? "Publish" : "Hide"}
+                    </B>
+                  ))}
+                </View>
+              </View>
+            ))}
+            {moreRows(reviews.length)}
+          </>
+        );
+      case "Customers":
+        return (
+          <>
+            <T style={s.title}>Customers</T>
+            <Field
+              placeholder="Find customer"
+              value={query}
+              onChangeText={search}
+            />
+            {m.customers
+              .filter((x) => match(x.username, x.email))
+              .map((x) => (
+                <View key={x.id} style={s.card}>
+                  <T style={s.price}>{x.username}</T>
+                  <T selectable>{x.email || "No verified email"}</T>
+                  <Note x={x} save={save} />
+                </View>
+              ))}
+          </>
+        );
+      case "Store":
+        return (
+          <>
+            <T style={s.title}>Store</T>
+            <View style={hero}>
+              <T style={tag}>Private demo · Owner</T>
+              <T style={[s.heading, white]}>{c.brand}</T>
+              <T style={white}>
+                {products.filter((p) => p.active).length} listed ·{" "}
+                {m.customers.length} customers
+              </T>
+            </View>
+            {[
+              ["Settings", "Shop details & checkout"],
+              ["Featured", "Featured products"],
+              ["Coupons", "Coupons"],
+              ["Customers", "Customer directory"],
+              ...menu.map((k) => [k, k]),
+            ].map(([k, l]) => (
+              <B key={k} alt onPress={() => go(k)}>
+                <View style={[s.between, { width: "100%" }]}>
+                  <T style={s.price}>{l}</T>
+                  <Icon name="Next" />
+                </View>
+              </B>
+            ))}
+            <B
+              onPress={() =>
+                run(async () => {
+                  await api("logout", { device: await device() });
+                  await forget();
+                  clear();
+                  await load();
+                })
+              }
+            >
+              Sign out
+            </B>
+            <Device run={run} />
+          </>
+        );
+    }
+  }
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
+      <StatusBar style="dark" />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1, width, alignSelf: "center" }}
+      >
+        <View
+          style={[
+            s.between,
+            { padding: 15, borderBottomWidth: 1, borderColor: line },
+          ]}
+        >
+          {d && !tabs.includes(screen) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={10}
+              onPress={() => go(parent)}
+            >
+              <Icon name="Back" />
+            </Pressable>
+          )}
+          <View>
+            <T style={s.heading}>Linen Khadi</T>
+            <T style={s.label}>Admin · Private demo</T>
+          </View>
+          {busy ? (
+            <ActivityIndicator />
+          ) : d && !isForm ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Refresh"
+              hitSlop={10}
+              onPress={refresh}
+            >
+              <T style={s.link}>Refresh ↻</T>
+            </Pressable>
+          ) : (
+            <Icon name="Shop" />
+          )}
+        </View>
+        {!!msg && (
+          <Pressable
+            onPress={() => note("")}
+            style={{ padding: 12, backgroundColor: "#f3e7d4" }}
+          >
+            <T>{msg} ×</T>
+          </Pressable>
+        )}
+        {!d ? (
+          staff ? (
+            <Staff run={run} busy={busy} exit={() => team(false)} />
+          ) : (
+            <Login {...{ session, run, load, busy }} team={() => team(true)} />
+          )
+        ) : (
+          <>
+            <ScrollView
+              key={screen}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={s.section}
+              refreshControl={
+                isForm ? undefined : (
+                  <RefreshControl refreshing={busy} onRefresh={refresh} />
+                )
+              }
+            >
+              {content()}
+            </ScrollView>
+            <View
+              style={{
+                flexDirection: "row",
+                backgroundColor: green,
+                borderRadius: 18,
+                margin: 6,
+              }}
+            >
+              {tabs.map((k, i) => {
+                const color =
+                  k === screen || (!tabs.includes(screen) && parent === k)
+                    ? "#ffdf9e"
+                    : paper;
+                return (
+                  <Pressable
+                    key={k}
+                    accessibilityRole="button"
+                    accessibilityLabel={k}
+                    disabled={busy}
+                    onPress={() => go(k)}
+                    style={s.tab}
+                  >
+                    <Icon name={icons[i]} color={color} />
+                    <T style={{ fontSize: 12, color }}>
+                      {k}
+                      {k === "Inbox" && alerts ? " · " + alerts : ""}
+                    </T>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
+        <Modal
+          animationType="fade"
+          transparent
+          visible={!!dialog}
+          onRequestClose={() => ask(null)}
+        >
+          <View style={[s.center, { backgroundColor: "#102c2580" }]}>
+            <View style={[s.card, { width: "100%", maxWidth: 420 }]}>
+              <T style={s.heading}>{dialog?.title}</T>
+              <B
+                onPress={() => {
+                  ask(null);
+                  dialog.fn();
+                }}
+              >
+                Confirm
+              </B>
+              <B alt onPress={() => ask(null)}>
+                Go back
+              </B>
+            </View>
+          </View>
+        </Modal>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+function Order({ o, save, confirm, d, go, run }) {
+  const [tracking, set] = useState("");
+  const options = {
+    "test-paid": ["packed", "cancelled", "test-refunded"],
+    "cod-review": ["cod-due", "cancelled"],
+    "cod-due": ["packed", "cancelled"],
+    packed: ["shipped", "cancelled"],
+    shipped: ["delivered"],
+    delivered: ["test-refunded"],
+  };
+  const waiting = d.management.cases.some(
+    (x) => x.oid === o.id && ["open", "approved"].includes(x.state),
+  );
+  return (
+    <>
+      <T style={s.label}>
+        #{o.id.slice(0, 8)} · {date(o.date)}
+      </T>
+      <T style={s.title}>{labels[o.status] || o.status}</T>
+      <View style={s.card}>
+        <T style={s.price}>{o.name}</T>
+        <T selectable>
+          {[o.address, o.city, o.state, o.pin].filter(Boolean).join(", ")}
+        </T>
+        <T selectable>{o.phone}</T>
+        {!!o.email && <T selectable>{o.email}</T>}
+        {o.gift && <T>Gift · {o.message}</T>}
+        {!!o.tracking && <T>{o.tracking}</T>}
+      </View>
+      {o.lines.map((l, i) => (
+        <View key={i} style={s.between}>
+          <T style={{ flex: 1 }}>
+            {l.name} · {l.option} × {l.qty}
+          </T>
+          <T>{money(l.price * l.units)}</T>
+        </View>
+      ))}
+      <T>
+        Delivery {money(o.shipping || 0)} · Discount {money(o.discount || 0)}
+      </T>
+      <T style={s.price}>
+        Total {money(o.total)} · {o.cod ? "COD" : "Prepaid"}
+      </T>
+      <B
+        alt
+        onPress={() =>
+          run(async () => {
+            const escape = (v) =>
+              String(v ?? "")
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;");
+            const html =
+              '<html><head><meta charset="utf-8"></head><body style="padding:32px;font:18px sans-serif;color:#153f34"><h1>' +
+              escape(o.brand) +
+              "</h1><h2>Practice invoice</h2><p>" +
+              [
+                o.invoice?.seller,
+                o.invoice?.gstin,
+                o.id,
+                date(o.date),
+                o.name,
+                o.address,
+                o.pin,
+              ]
+                .map(escape)
+                .join("<br>") +
+              "</p><hr>" +
+              o.lines
+                .map(
+                  (l) =>
+                    "<p>" +
+                    escape(l.name) +
+                    " · " +
+                    escape(l.option) +
+                    " × " +
+                    l.qty +
+                    " · " +
+                    money(l.units * l.price) +
+                    "</p>",
+                )
+                .join("") +
+              "<hr>Delivery " +
+              money(o.shipping || 0) +
+              " · Discount " +
+              money(o.discount || 0) +
+              "<h2>Total " +
+              money(o.total) +
+              "</h2></body></html>";
+            if (Platform.OS === "web") {
+              const w = window.open("", "_blank");
+              if (!w) throw Error("Allow the print window.");
+              w.document.write(html);
+              w.document.close();
+              w.print();
+            } else await require("expo-print").printAsync({ html });
+          })
+        }
+      >
+        Print practice invoice
+      </B>
+      {waiting ? (
+        <B onPress={() => go("Inbox")}>Resolve customer request</B>
+      ) : (
+        <>
+          {o.status === "packed" && (
+            <Field
+              title="Courier and tracking"
+              value={tracking}
+              onChangeText={set}
+            />
+          )}
+          {(options[o.status] || []).map((next, i) => (
+            <B
+              key={next}
+              alt={!!i}
+              disabled={next === "shipped" && !tracking.trim()}
+              onPress={() =>
+                confirm(
+                  "Mark #" +
+                    o.id.slice(0, 8) +
+                    " as " +
+                    labels[next].toLowerCase() +
+                    "?",
+                  () =>
+                    save(
+                      "order",
+                      { id: o.id, status: o.status, next, tracking },
+                      "Orders",
+                      "Order updated",
+                    ),
+                )
+              }
+            >
+              {"Mark " + labels[next].toLowerCase()}
+            </B>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+function Request({ x, save, confirm, go, d }) {
+  const [note, set] = useState("");
+  return (
+    <View style={s.card}>
+      <T style={s.label}>
+        {x.kind} · {x.state}
+      </T>
+      <T>{x.reason}</T>
+      {x.jobs.map((j) => (
+        <T key={j.kind}>
+          {j.kind} · {j.state} · {j.ref}
+        </T>
+      ))}
+      <B alt onPress={() => go("Detail", x.oid)}>
+        {"Order #" + x.oid.slice(0, 8)}
+      </B>
+      <Field title="Customer note" value={note} onChangeText={set} />
+      {x.kind === "return" &&
+        x.state === "approved" &&
+        d.orders.find((o) => o.id === x.oid)?.cod &&
+        !x.jobs.some((j) => j.kind === "refund") && (
+          <B
+            onPress={() =>
+              confirm("Confirm inspection and simulate COD refund?", () =>
+                save(
+                  "manage",
+                  { action: "codRefund", id: x.id, note, inspected: true },
+                  "Inbox",
+                ),
+              )
+            }
+          >
+            Simulate COD refund
+          </B>
+        )}
+      {[x.state === "open" ? "approved" : "completed", "declined"].map(
+        (next, i) => (
+          <B
+            key={next}
+            alt={!!i}
+            onPress={() =>
+              confirm("Mark request " + next + "?", () =>
+                save(
+                  "manage",
+                  { action: "case", id: x.id, next, note },
+                  "Inbox",
+                ),
+              )
+            }
+          >
+            {"Mark " + next}
+          </B>
+        ),
+      )}
+    </View>
+  );
+}

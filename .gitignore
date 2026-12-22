@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build & Expo output
+.expo/
+build-next/
+web-build/
+dist/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Logs (covers active.log, bundle.log, config-check.log, install.log, etc.)
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Environment / local secrets
+.env
+.env*.local
+
+# Generated local previews & temp files
+config-preview.json
+Scan-with-Expo.png
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
