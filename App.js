@@ -20,6 +20,7 @@ import {
   BackHandler,
   AppState,
   ActivityIndicator,
+  Linking,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
@@ -1097,9 +1098,21 @@ function Store() {
 }
 function Order({ o, save, confirm, d, go, run }) {
   const [tracking, set] = useState(""),
+    [packedItems, setPacked] = useState({}),
     [box, setBox] = useState({ length: "", breadth: "", height: "", weight: "" });
   const demo = d.settings?.mode === "demo",
-    live = d.settings?.mode === "live";
+    live = d.settings?.mode === "live",
+    showChecklist = ["paid", "test-paid", "cod-due", "packed"].includes(o.status),
+    stepIndex =
+      o.status === "delivered"
+        ? 3
+        : o.status === "shipped"
+          ? 2
+          : o.status === "packed"
+            ? 1
+            : ["paid", "test-paid", "cod-due", "cod-review"].includes(o.status)
+              ? 0
+              : -1;
   const options = {
     paid: ["packed"],
     "test-paid": ["packed", "cancelled", "test-refunded"],
@@ -1118,6 +1131,30 @@ function Order({ o, save, confirm, d, go, run }) {
         #{o.id.slice(0, 8)} · {date(o.date)}
       </T>
       <T style={s.title}>{labels[o.status] || o.status}</T>
+      {stepIndex >= 0 && (
+        <View style={[s.row, { gap: 6 }]}>
+          {["Placed", "Packed", "Shipped", "Delivered"].map((lbl, idx) => (
+            <View key={lbl} style={{ flex: 1, gap: 4 }}>
+              <View
+                style={{
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: idx <= stepIndex ? green : line,
+                }}
+              />
+              <T
+                style={{
+                  fontSize: 11,
+                  fontFamily: idx <= stepIndex ? "Bold" : "Sans",
+                  color: idx <= stepIndex ? green : "#53685e",
+                }}
+              >
+                {lbl}
+              </T>
+            </View>
+          ))}
+        </View>
+      )}
       <View style={s.card}>
         <T style={s.price}>{o.name}</T>
         <T selectable>
@@ -1127,15 +1164,87 @@ function Order({ o, save, confirm, d, go, run }) {
         {!!o.email && <T selectable>{o.email}</T>}
         {o.gift && <T>Gift · {o.message}</T>}
         {!!o.tracking && <T>{o.tracking}</T>}
+        {!!o.phone && (
+          <View style={s.row}>
+            <B
+              alt
+              style={{ flex: 1, minHeight: 42 }}
+              onPress={() => run(() => Linking.openURL("tel:" + o.phone))}
+            >
+              Call
+            </B>
+            <B
+              alt
+              style={{ flex: 1, minHeight: 42 }}
+              onPress={() =>
+                run(() =>
+                  Linking.openURL(
+                    "https://wa.me/91" +
+                      String(o.phone).replace(/\D/g, "").slice(-10),
+                  ),
+                )
+              }
+            >
+              WhatsApp
+            </B>
+          </View>
+        )}
       </View>
-      {o.lines.map((l, i) => (
-        <View key={i} style={s.between}>
-          <T style={{ flex: 1 }}>
-            {l.name} · {l.option} × {l.qty}
-          </T>
-          <T>{money(l.price * l.units)}</T>
-        </View>
-      ))}
+      <View style={[s.card, { gap: 10 }]}>
+        <T style={s.label}>
+          {showChecklist
+            ? `Pack checklist · ${Object.values(packedItems).filter(Boolean).length}/${o.lines.length}`
+            : "Items"}
+        </T>
+        {o.lines.map((l, i) => {
+          const checked = !!packedItems[i];
+          return (
+            <Pressable
+              key={i}
+              disabled={!showChecklist}
+              accessibilityRole={showChecklist ? "checkbox" : "text"}
+              accessibilityState={showChecklist ? { checked } : undefined}
+              onPress={() =>
+                setPacked({ ...packedItems, [i]: !packedItems[i] })
+              }
+              style={[
+                s.between,
+                { paddingVertical: 6, opacity: checked ? 0.55 : 1 },
+              ]}
+            >
+              <View style={[s.row, { flex: 1 }]}>
+                {showChecklist && (
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 6,
+                      borderWidth: 1.5,
+                      borderColor: green,
+                      backgroundColor: checked ? green : "transparent",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {checked && <Icon name="Check" size={14} color={paper} />}
+                  </View>
+                )}
+                <T
+                  style={{
+                    flex: 1,
+                    textDecorationLine: checked ? "line-through" : "none",
+                  }}
+                >
+                  {l.name} · {l.option} × {l.qty}
+                </T>
+              </View>
+              <T style={{ fontVariant: ["tabular-nums"] }}>
+                {money(l.price * l.units)}
+              </T>
+            </Pressable>
+          );
+        })}
+      </View>
       <T>
         Delivery {money(o.shipping || 0)} · Discount {money(o.discount || 0)}
       </T>
