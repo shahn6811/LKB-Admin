@@ -24,7 +24,21 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 
-import { T, B, s, Icon, green, paper, line, clay } from "./ui";
+import {
+  T,
+  B,
+  Banner,
+  s,
+  Icon,
+  green,
+  paper,
+  line,
+  clay,
+  gold,
+  goldActive,
+  heroRule,
+  backdrop,
+} from "./ui";
 import { api } from "./store";
 class ErrorBoundary extends React.Component {
   state = { error: null };
@@ -206,19 +220,32 @@ function Login({ session, run, load, busy, team }) {
 }
 const hero = { backgroundColor: green, borderRadius: 20, padding: 22, gap: 10 },
   white = { color: paper },
-  tag = [s.label, { color: "#f4cf99" }];
+  tag = [s.label, { color: gold }];
 function Store() {
   const [staff, team] = useState(false);
   const [d, data] = useState(null),
     [session, auth] = useState(null),
     [busy, wait] = useState(false),
-    [msg, note] = useState(""),
     [screen, page] = useState("Today"),
     [selection, select] = useState(null),
     [query, search] = useState(""),
     [mode, filter] = useState("All"),
     [dialog, ask] = useState(null),
-    [limit, more] = useState(24);
+    [limit, more] = useState(24),
+    [msg, setMsg] = useState(""),
+    [msgKind, setMsgKind] = useState("error");
+  const note = (text, kind) => {
+    setMsg(text || "");
+    if (!text) return;
+    setMsgKind(
+      kind ||
+        (/^(Saved|Product saved|Order updated|Settings saved|Slider saved|Offer saved|Password updated|Refund requested|Shipment booked|Staff created)/i.test(
+          text,
+        )
+          ? "ok"
+          : "error"),
+    );
+  };
   const lock = useRef(false),
     dirty = useRef(false),
     width = Math.min(620, useWindowDimensions().width);
@@ -306,7 +333,7 @@ function Store() {
       await api(path, body);
       nav(target);
       await load();
-      note(text);
+      note(text, "ok");
     });
   }
   const parent =
@@ -402,6 +429,7 @@ function Store() {
             <B
               key={k}
               style={s.chip}
+              selected={mode === k}
               alt={mode !== k}
               onPress={() => filter(k)}
             >
@@ -464,8 +492,8 @@ function Store() {
                 {c.mode === "demo" ? "Demo order value" : "Order value"} ·{" "}
                 {today.length} {today.length === 1 ? "order" : "orders"}
               </T>
-              <View style={{ height: 1, backgroundColor: "#477061" }} />
-              <View style={s.row}>
+              <View style={{ height: 1, backgroundColor: heroRule }} />
+              <View style={[s.row, { alignItems: "flex-start", gap: 12 }]}>
                 {[
                   [queue.length, "To pack or ship", "Orders", "To do"],
                   [
@@ -478,8 +506,10 @@ function Store() {
                 ].map(([n, l, k, f]) => (
                   <Pressable
                     key={l}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${n} ${l}`}
                     onPress={() => go(k, null, f)}
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, gap: 2 }}
                   >
                     <T style={[s.heading, white]}>{n}</T>
                     <T style={[s.small, white]}>{l}</T>
@@ -669,12 +699,12 @@ function Store() {
                 {m.customers.length} customers
               </T>
             </View>
+            <T style={s.label}>Shop</T>
             {[
               ["Settings", "Shop details & checkout"],
               ["Featured", "Featured products"],
               ["Coupons", "Coupons"],
               ["Customers", "Customer directory"],
-              ...menu.map((k) => [k, k]),
             ].map(([k, l]) => (
               <B key={k} alt onPress={() => go(k)}>
                 <View style={[s.between, { width: "100%" }]}>
@@ -683,7 +713,35 @@ function Store() {
                 </View>
               </B>
             ))}
+            <T style={s.label}>Inventory & team</T>
+            {[
+              "Reports",
+              "Bulk inventory",
+              "Purchases",
+              "Stock history",
+              "Import CSV",
+              "Staff",
+            ].map((k) => (
+              <B key={k} alt onPress={() => go(k)}>
+                <View style={[s.between, { width: "100%" }]}>
+                  <T style={s.price}>{k}</T>
+                  <Icon name="Next" />
+                </View>
+              </B>
+            ))}
+            <T style={s.label}>System</T>
+            {["Store rules", "System health", "Security", "Notifications"].map(
+              (k) => (
+                <B key={k} alt onPress={() => go(k)}>
+                  <View style={[s.between, { width: "100%" }]}>
+                    <T style={s.price}>{k}</T>
+                    <Icon name="Next" />
+                  </View>
+                </B>
+              ),
+            )}
             <B
+              danger
               onPress={() =>
                 run(async () => {
                   await api("logout", { device: await device() });
@@ -742,14 +800,7 @@ function Store() {
             <Icon name="Shop" />
           )}
         </View>
-        {!!msg && (
-          <Pressable
-            onPress={() => note("")}
-            style={{ padding: 12, backgroundColor: "#f3e7d4" }}
-          >
-            <T>{msg} ×</T>
-          </Pressable>
-        )}
+        <Banner text={msg} kind={msgKind} onDismiss={() => note("")} />
         {!d ? (
           staff ? (
             <Staff run={run} busy={busy} exit={() => team(false)} />
@@ -771,6 +822,7 @@ function Store() {
               {content()}
             </ScrollView>
             <View
+              accessibilityRole="tablist"
               style={{
                 flexDirection: "row",
                 backgroundColor: green,
@@ -779,15 +831,17 @@ function Store() {
               }}
             >
               {tabs.map((k, i) => {
-                const color =
-                  k === screen || (!tabs.includes(screen) && parent === k)
-                    ? "#ffdf9e"
-                    : paper;
+                const active =
+                  k === screen || (!tabs.includes(screen) && parent === k);
+                const color = active ? goldActive : paper;
                 return (
                   <Pressable
                     key={k}
-                    accessibilityRole="button"
-                    accessibilityLabel={k}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active, disabled: busy }}
+                    accessibilityLabel={
+                      k === "Inbox" && alerts ? `${k}, ${alerts} pending` : k
+                    }
                     disabled={busy}
                     onPress={() => go(k)}
                     style={s.tab}
@@ -809,7 +863,7 @@ function Store() {
           visible={!!dialog}
           onRequestClose={() => ask(null)}
         >
-          <View style={[s.center, { backgroundColor: "#102c2580" }]}>
+          <View style={[s.center, { backgroundColor: backdrop }]}>
             <View style={[s.card, { width: "100%", maxWidth: 420 }]}>
               <T style={s.heading}>{dialog?.title}</T>
               <B

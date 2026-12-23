@@ -419,7 +419,7 @@ function Reports({ d, save, confirm, run }) {
             {x.day} · {x.label} · {money(x.amount)}
           </T>
           <B
-            alt
+            danger
             onPress={() =>
               confirm("Remove expense?", () =>
                 save(
@@ -706,7 +706,7 @@ export function Tools(props) {
                   {x.username} · {x.role}
                 </T>
                 <B
-                  alt
+                  danger
                   onPress={() =>
                     confirm("Revoke " + x.username + " access?", () =>
                       send("revoke", { id: x.id }),

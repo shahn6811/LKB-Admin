@@ -160,7 +160,7 @@ export function Editor({ p, save, busy, run, dirty, note }) {
               style={[s.img, { width: 65, height: 76 }]}
             />
             <B
-              alt
+              danger
               onPress={() =>
                 change({ gallery: v.gallery.filter((_, j) => i !== j) })
               }
@@ -492,7 +492,7 @@ export function Promotion({ d, save, confirm, dirty, busy }) {
           </T>
           <T>Until {x.expires}</T>
           <B
-            alt
+            danger
             onPress={() =>
               confirm("Remove " + x.code + "?", () =>
                 save(

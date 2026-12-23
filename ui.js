@@ -12,7 +12,19 @@ export const green = "#153F34",
   ink = "#20382f",
   clay = "#904727",
   line = "#dedfd5",
-  paper = "#fcfaf5";
+  paper = "#fcfaf5",
+  cardBg = "#fffefa",
+  outlineBg = "#fffefb",
+  muted = "#53685e",
+  placeholder = "#5c6862",
+  borderInput = "#7c867f",
+  borderOutline = "#828c85",
+  gold = "#f4cf99",
+  goldActive = "#ffdf9e",
+  heroRule = "#477061",
+  okBg = "#e4eee8",
+  errBg = "#ffe8db",
+  backdrop = "#102c2580";
 const icons = {
   Home: "M3 10L12 3L21 10V21H15V14H9V21H3Z",
   Shop: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
@@ -49,14 +61,22 @@ export function B({
   children,
   onPress,
   alt = false,
+  danger = false,
+  selected,
   disabled,
   style,
   label,
   testID,
+  role = "button",
 }) {
+  const outline = alt || danger;
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={role}
+      accessibilityState={{
+        disabled: !!disabled,
+        ...(selected !== undefined ? { selected: !!selected } : {}),
+      }}
       accessibilityLabel={
         label || (typeof children === "string" && children) || undefined
       }
@@ -65,7 +85,8 @@ export function B({
       onPress={onPress}
       style={({ pressed }) => [
         s.button,
-        alt && s.outline,
+        outline && s.outline,
+        danger && { borderColor: clay },
         style,
         { opacity: disabled ? 0.48 : pressed ? 0.68 : 1 },
       ]}
@@ -74,7 +95,7 @@ export function B({
         <T
           style={{
             fontFamily: "Bold",
-            color: alt ? green : paper,
+            color: danger ? clay : alt ? green : paper,
             textAlign: "center",
           }}
         >
@@ -92,11 +113,41 @@ export function Field({ title, ...p }) {
       {title && <T style={s.small}>{title}</T>}
       <TextInput
         accessibilityLabel={title || p.placeholder}
-        placeholderTextColor="#717c76"
+        placeholderTextColor={placeholder}
         autoCorrect={false}
         {...p}
         style={[s.input, p.style]}
       />
+    </View>
+  );
+}
+export function Banner({ text, kind = "error", onDismiss }) {
+  if (!text) return null;
+  const ok = kind === "ok";
+  return (
+    <View
+      accessibilityRole="alert"
+      accessibilityLiveRegion={ok ? "polite" : "assertive"}
+      style={[
+        s.banner,
+        {
+          backgroundColor: ok ? okBg : errBg,
+          borderLeftColor: ok ? green : clay,
+        },
+      ]}
+    >
+      <T style={{ flex: 1, color: ink, lineHeight: 21 }}>{text}</T>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss message"
+        hitSlop={8}
+        onPress={onDismiss}
+        style={s.dismiss}
+      >
+        <T style={{ fontFamily: "Bold", fontSize: 18, color: ok ? green : clay }}>
+          ×
+        </T>
+      </Pressable>
     </View>
   );
 }
@@ -116,7 +167,7 @@ export const s = StyleSheet.create({
     color: clay,
     textTransform: "uppercase",
   },
-  small: { fontSize: 13, lineHeight: 18, color: "#53685e" },
+  small: { fontSize: 13, lineHeight: 18, color: muted },
   price: { fontSize: 16, fontFamily: "Bold" },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -137,16 +188,16 @@ export const s = StyleSheet.create({
   },
   outline: {
     borderWidth: 1,
-    borderColor: "#c6cdc2",
-    backgroundColor: "#fffefb",
+    borderColor: borderOutline,
+    backgroundColor: outlineBg,
   },
-  chip: { minHeight: 43, borderRadius: 24, paddingHorizontal: 16 },
+  chip: { minHeight: 44, borderRadius: 24, paddingHorizontal: 16 },
   input: {
     fontFamily: "Sans",
     fontSize: 16,
     color: ink,
     borderWidth: 1,
-    borderColor: "#cdd2c7",
+    borderColor: borderInput,
     backgroundColor: "white",
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -154,12 +205,27 @@ export const s = StyleSheet.create({
     borderRadius: 9,
   },
   card: {
-    backgroundColor: "#fffefa",
+    backgroundColor: cardBg,
     borderWidth: 1,
     borderColor: line,
     borderRadius: 16,
     padding: 16,
     gap: 12,
+  },
+  banner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingLeft: 14,
+    paddingRight: 4,
+    paddingVertical: 10,
+    borderLeftWidth: 4,
+  },
+  dismiss: {
+    minWidth: 40,
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
   },
   bar: {
     backgroundColor: paper,
