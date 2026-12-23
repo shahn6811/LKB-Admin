@@ -50,13 +50,15 @@ import {
   backdrop,
 } from "./ui";
 import { api } from "./store";
+import { reportError } from "./crash";
 class ErrorBoundary extends React.Component {
   state = { error: null };
   static getDerivedStateFromError(error) {
     return { error };
   }
-  componentDidCatch(error) {
+  componentDidCatch(error, info) {
     console.error("App render error", error?.message);
+    reportError(error, { componentStack: info?.componentStack });
   }
   render() {
     if (this.state.error)

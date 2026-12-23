@@ -6,10 +6,12 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
+      "channel": "development",
       "environment": "development"
     },
     "private": {
       "distribution": "internal",
+      "channel": "preview",
       "environment": "preview",
       "android": {
         "buildType": "apk"
@@ -23,6 +25,7 @@
     },
     "production": {
       "distribution": "store",
+      "channel": "production",
       "autoIncrement": true,
       "environment": "production",
       "android": {

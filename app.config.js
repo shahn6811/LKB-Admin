@@ -28,6 +28,15 @@ module.exports = ({ config }) => {
       },
     ],
   );
+  if (process.env.SENTRY_ORG && process.env.SENTRY_PROJECT) {
+    plugins.push([
+      "@sentry/react-native",
+      {
+        organization: process.env.SENTRY_ORG,
+        project: process.env.SENTRY_PROJECT,
+      },
+    ]);
+  }
   if (ip) plugins.push(["./private-network.cjs", { ip }]);
   const app = {
     ...config,

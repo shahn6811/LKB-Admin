@@ -1132,7 +1132,8 @@ export function Tools(props) {
             ))}
           </>
         );
-      case "System health":
+      case "System health": {
+        const h = m.health;
         return (
           <>
             <View style={s.card}>
@@ -1143,11 +1144,38 @@ export function Tools(props) {
               <T>
                 Backup ·{" "}
                 {m.metrics.backupError
-                  ? "Check server logs"
-                  : m.backup || "No backup recorded"}
+                  ? "Warning recorded (clear below if using Turso backups)"
+                  : m.backup || "No local backup recorded"}
               </T>
               <T>Products ready · {m.readiness.ready}</T>
             </View>
+            {!!h && (
+              <View style={s.card}>
+                <T style={s.heading}>Health checks (/health)</T>
+                <T>Backup warning · {h.backupError ? "YES (causes 503)" : "OK"}</T>
+                <T>Failed pushes (≥5 tries) · {h.pushFailed}</T>
+                <T>Failed emails (≥10 tries) · {h.emailFailed}</T>
+                <T>Refund review/failed · {h.refundStuck}</T>
+                <T>Shipment review · {h.shipmentReview}</T>
+                <T>Stale pending orders (&gt;1h) · {h.stalePending}</T>
+                <T>
+                  Owner push devices · {h.ownerDevices} · Native push{" "}
+                  {h.nativePush ? "ON" : "OFF"}
+                </T>
+                {h.backupError && (
+                  <B
+                    alt
+                    onPress={() =>
+                      confirm("Clear stale backup warning?", () =>
+                        send("clearBackupError", {}),
+                      )
+                    }
+                  >
+                    Clear backup warning
+                  </B>
+                )}
+              </View>
+            )}
             {d.settings?.mode === "demo" &&
               [false, true].map((visible) => (
                 <B
@@ -1169,6 +1197,7 @@ export function Tools(props) {
             ))}
           </>
         );
+      }
     }
   }
   return (
