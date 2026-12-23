@@ -33,7 +33,7 @@ function gateway({
           url,
         )) ||
       (req.method === "POST" &&
-        /^\/api\/admin\/(team|password|push|retry-mail|sample-visibility|login|logout|product|order|manage|settings|spotlight)$/.test(
+        /^\/api\/admin\/(team|password|push|retry-mail|sample-visibility|login|logout|product|order|operations|manage|settings|spotlight)$/.test(
           url,
         ));
     if (isAPI) {

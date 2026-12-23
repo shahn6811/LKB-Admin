@@ -92,7 +92,27 @@ export function Editor({ p, save, busy, run, dirty, note }) {
       (!v.photo && !v.image)
     )
       return note("Add a SKU, name, photo and options.");
+    const price = number(v.price),
+      weight = number(v.weight),
+      rank = number(v.rank ?? 0);
+    if (!Number.isInteger(price) || price <= 0)
+      return note("Enter a valid positive whole-rupee price.");
+    if (!Number.isInteger(weight) || weight < 0)
+      return note("Enter a valid non-negative weight in grams.");
     const stock = Object.fromEntries(keys.map((k) => [k, number(v.stock[k])]));
+    if (
+      Object.values(stock).some(
+        (n) =>
+          n == null ||
+          n < 0 ||
+          !Number.isInteger(n * (v.fabric ? 2 : 1)),
+      )
+    )
+      return note(
+        v.fabric
+          ? "Enter roll stock in half-metre increments (0 or more)."
+          : "Enter whole-number stock quantities (0 or more).",
+      );
     save(
       "product",
       {
@@ -101,9 +121,9 @@ export function Editor({ p, save, busy, run, dirty, note }) {
         options,
         original: p?.stock,
         stock,
-        price: number(v.price),
-        weight: number(v.weight),
-        rank: number(v.rank ?? 0),
+        price,
+        weight,
+        rank,
       },
       "Products",
       "Product saved",

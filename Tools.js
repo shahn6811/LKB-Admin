@@ -226,6 +226,10 @@ export function Staff({ exit, run, busy }) {
         <>
           {field("username", "Staff username", { autoCapitalize: "none" })}
           {field("password", "Staff password", secret)}
+          {field("code", "Authenticator code (if required)", {
+            keyboardType: "number-pad",
+            maxLength: 6,
+          })}
           <B disabled={busy} onPress={() => act("login", v)}>
             Open workspace
           </B>
@@ -431,7 +435,7 @@ function Reports({ d, save, confirm, run }) {
 const template =
   "id,name,color,price,weight,type,options,quantity\nFAB01,Cotton,Ivory,700,200,fabric,1.5|2|2.5,20";
 export function Tools(props) {
-  const { d, screen: k, save, run, confirm, busy, dirty, note } = props,
+  const { d, screen: k, save, run, confirm, busy, dirty, note, load } = props,
     m = d.management;
   const [v, edit] = useState(
       k === "Store rules"
@@ -440,6 +444,7 @@ export function Tools(props) {
     ),
     [q, search] = useState(""),
     [raw, text] = useState(""),
+    [totp, setTotp] = useState(""),
     [limit, more] = useState(30);
   const field = form(v, (x) => {
     dirty.current = true;
@@ -604,11 +609,15 @@ export function Tools(props) {
               disabled={!raw}
               onPress={() =>
                 run(async () => {
-                  const result = Papa.parse(raw.trim(), {
-                    header: true,
-                    skipEmptyLines: true,
-                    delimiter: ",",
-                  });
+                  const result = Papa.parse(
+                    raw.replace(/^\uFEFF/, "").trim(),
+                    {
+                      header: true,
+                      skipEmptyLines: true,
+                      delimiter: ",",
+                      transformHeader: (h) => h.trim(),
+                    },
+                  );
                   if (
                     result.errors.length ||
                     result.meta.fields.join(",") !== template.split("\n")[0] ||
@@ -656,12 +665,36 @@ export function Tools(props) {
               disabled={busy}
               onPress={() =>
                 confirm("Create " + v.role + " account?", () =>
-                  send("staff", v),
+                  run(async () => {
+                    const res = await api("manage", { ...v, action: "staff" });
+                    if (res.setup) setTotp(res.setup);
+                    edit({ role: v.role });
+                    dirty.current = false;
+                    await load();
+                    note(
+                      res.setup
+                        ? "Staff created — copy authenticator key below"
+                        : "Saved",
+                    );
+                  }),
                 )
               }
             >
               Create staff
             </B>
+            {!!totp && (
+              <View style={s.card}>
+                <T style={s.heading}>Staff authenticator setup key</T>
+                <T selectable>{totp}</T>
+                <T style={s.small}>
+                  Save this key in the staff member's authenticator app now—it
+                  will not be shown again.
+                </T>
+                <B alt onPress={() => setTotp("")}>
+                  Done
+                </B>
+              </View>
+            )}
             {m.staff.map((x) => (
               <View key={x.id} style={s.card}>
                 <T>

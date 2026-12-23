@@ -59,13 +59,27 @@ import { money, base } from "./store";
 import { Editor, Settings, Promotion } from "./Forms";
 const tabs = ["Today", "Products", "Orders", "Inbox", "Store"];
 const icons = ["Home", "Shop", "Bag", "Bell", "Account"];
-const pending = ["paid", "test-paid", "cod-due", "packed", "cod-review"];
+const pending = [
+  "paid",
+  "test-paid",
+  "cod-due",
+  "packed",
+  "cod-review",
+  "refund-review",
+  "refund-failed",
+];
 const labels = {
+  pending: "Awaiting payment",
+  failed: "Payment failed",
+  expired: "Expired",
+  submitting: "Booking shipment",
   paid: "New order",
   "test-paid": "New order",
+  refunding: "Refunding",
   refunded: "Refunded",
   "test-refunded": "Refunded",
   "refund-review": "Refund review",
+  "refund-failed": "Refund failed",
   "cod-due": "COD confirmed",
   "cod-review": "Check COD",
   packed: "Packed",
@@ -303,9 +317,17 @@ function Store() {
   const today = orders.filter(
     (o) =>
       date(o.date) === date(Date.now()) &&
-      !["cancelled", "refunded", "test-refunded", "pending", "failed"].includes(
-        o.status,
-      ),
+      ![
+        "cancelled",
+        "refunding",
+        "refunded",
+        "test-refunded",
+        "refund-review",
+        "refund-failed",
+        "pending",
+        "failed",
+        "expired",
+      ].includes(o.status),
   );
   const live = c.mode === "live",
     modeLabel = live ? "Live" : c.mode === "test" ? "Test store" : "Private demo";
@@ -332,7 +354,7 @@ function Store() {
           : o.status === mode.toLowerCase())),
   );
   const order = orders.find((o) => o.id === selection);
-  const ctx = { d, save, go, busy, run, confirm, dirty, note };
+  const ctx = { d, save, go, busy, run, confirm, dirty, note, load };
   useAlerts((event) => {
     if (!dirty.current) {
       nav(
@@ -846,13 +868,17 @@ function Order({ o, save, confirm, d, go, run }) {
               "</h2><p>" +
               [
                 o.invoice?.seller,
-                o.invoice?.gstin,
-                o.id,
-                date(o.date),
+                o.invoice?.gstin ? "GSTIN: " + o.invoice.gstin : "",
+                "Order: " + o.id,
+                "Date: " + date(o.date),
+                "Status: " + (labels[o.status] || o.status),
+                "Payment: " + (o.cod ? "COD" : "Prepaid"),
                 o.name,
-                o.address,
-                o.pin,
+                [o.address, o.city, o.state, o.pin].filter(Boolean).join(", "),
+                o.phone,
+                o.email,
               ]
+                .filter(Boolean)
                 .map(escape)
                 .join("<br>") +
               "</p><hr>" +
@@ -874,6 +900,7 @@ function Order({ o, save, confirm, d, go, run }) {
               money(o.shipping || 0) +
               " · Discount " +
               money(o.discount || 0) +
+              (o.invoice?.tax ? " · Tax " + escape(o.invoice.tax) + "%" : "") +
               "<h2>Total " +
               money(o.total) +
               "</h2></body></html>";
@@ -925,6 +952,37 @@ function Order({ o, save, confirm, d, go, run }) {
               {"Mark " + labels[next].toLowerCase()}
             </B>
           ))}
+          {!demo &&
+            !o.cod &&
+            [
+              "paid",
+              "packed",
+              "shipped",
+              "delivered",
+              "refund-review",
+            ].includes(o.status) && (
+              <B
+                alt
+                onPress={() =>
+                  confirm(
+                    "Issue full Razorpay refund of " +
+                      money(o.total) +
+                      " for #" +
+                      o.id.slice(0, 8) +
+                      "?",
+                    () =>
+                      save(
+                        "operations",
+                        { id: o.id, task: "refund" },
+                        "Orders",
+                        "Refund requested",
+                      ),
+                  )
+                }
+              >
+                Issue Razorpay refund
+              </B>
+            )}
         </>
       )}
     </>
