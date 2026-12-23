@@ -7,6 +7,8 @@ import {
   forget,
   remember,
   useAlerts,
+  suspendLock,
+  isLockSuspended,
 } from "./Device";
 import { Tools, Staff, Note, menu, Scan } from "./Tools";
 import {
@@ -92,6 +94,7 @@ export default function App() {
 
 import {
   ScrollView,
+  FlatList,
   RefreshControl,
   Image,
   Switch,
@@ -158,7 +161,7 @@ function Login({ session, run, load, busy, team }) {
         </T>
       </View>
       {session?.setup ? (
-        <T>Finish owner setup on your Windows dashboard first.</T>
+        <T>Finish owner setup on the web dashboard first.</T>
       ) : session ? (
         <View style={s.card}>
           <T style={s.heading}>Owner sign in</T>
@@ -331,7 +334,7 @@ function Store() {
     });
     const a = AppState.addEventListener("change", (v) => {
       const cur = stateRef.current;
-      if (v === "active" && !lock.current)
+      if (v === "active" && !lock.current && !isLockSuspended())
         cur.run(async () => {
           if (!dirty.current) return cur.load();
           if (!(await api("session")).signed) clear();
@@ -891,7 +894,7 @@ function Store() {
           )}
         </View>
         <Banner text={msg} kind={msgKind} onDismiss={() => note("")} />
-        {!d ? (
+            {!d ? (
           staff ? (
             <Staff run={run} busy={busy} exit={() => team(false)} />
           ) : (
@@ -899,18 +902,124 @@ function Store() {
           )
         ) : (
           <>
-            <ScrollView
-              key={screen}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={s.section}
-              refreshControl={
-                isForm ? undefined : (
+            {screen === "Products" ? (
+              <FlatList
+                key="Products"
+                data={items.slice(0, limit)}
+                keyExtractor={(p) => p.id}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={s.section}
+                ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+                refreshControl={
                   <RefreshControl refreshing={busy} onRefresh={refresh} />
-                )
-              }
-            >
-              {content()}
-            </ScrollView>
+                }
+                ListHeaderComponent={
+                  <View style={{ gap: 14, marginBottom: 14 }}>
+                    <Scan
+                      found={(x) => {
+                        filter("All");
+                        search(x);
+                      }}
+                    />
+                    <View style={s.between}>
+                      <T style={s.heading}>{items.length} products</T>
+                      <B onPress={() => go("Edit")}>Add product</B>
+                    </View>
+                    {controls(
+                      ["All", "Low stock", "Fabric", "Ready-made", "Hidden"],
+                      "Search name, colour or SKU",
+                    )}
+                  </View>
+                }
+                renderItem={({ item: p }) => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={"Edit " + p.id}
+                    style={[s.card, s.row, { padding: 10 }]}
+                    onPress={() => go("Edit", p)}
+                  >
+                    {p.image && (
+                      <Image
+                        source={{ uri: base + p.image }}
+                        style={[s.img, { width: 72, height: 94 }]}
+                      />
+                    )}
+                    <View style={{ flex: 1, gap: 5 }}>
+                      <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                        <T style={s.small}>{p.id}</T>
+                        <Badge tone={p.active ? "ok" : "neutral"}>
+                          {p.active ? "Listed" : "Hidden"}
+                        </Badge>
+                        {low(p) && <Badge tone="danger">Low stock</Badge>}
+                      </View>
+                      <T style={s.price} numberOfLines={2}>
+                        {p.name}
+                      </T>
+                      <T>
+                        {money(p.price)} ·{" "}
+                        {p.fabric
+                          ? p.stock.roll + " m"
+                          : p.options.reduce((a, k) => a + p.stock[k], 0) +
+                            " pcs"}
+                      </T>
+                    </View>
+                    <Icon name="Next" size={18} />
+                  </Pressable>
+                )}
+                ListFooterComponent={
+                  <View style={{ marginTop: 14 }}>
+                    {moreRows(items.length)}
+                  </View>
+                }
+              />
+            ) : screen === "Orders" ? (
+              <FlatList
+                key="Orders"
+                data={list.slice(0, limit)}
+                keyExtractor={(o) => o.id}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={s.section}
+                ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+                refreshControl={
+                  <RefreshControl refreshing={busy} onRefresh={refresh} />
+                }
+                ListHeaderComponent={
+                  <View style={{ gap: 14, marginBottom: 14 }}>
+                    <T style={s.title}>Orders</T>
+                    {controls(
+                      [
+                        "All",
+                        "To do",
+                        "Packed",
+                        "Shipped",
+                        "Delivered",
+                        "Cancelled",
+                      ],
+                      "Search order, name or phone",
+                    )}
+                  </View>
+                }
+                renderItem={({ item: o }) => row(o)}
+                ListFooterComponent={
+                  <View style={{ marginTop: 14 }}>
+                    {moreRows(list.length)}
+                  </View>
+                }
+              />
+            ) : (
+              <ScrollView
+                key={screen}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={s.section}
+                refreshControl={
+                  isForm ? undefined : (
+                    <RefreshControl refreshing={busy} onRefresh={refresh} />
+                  )
+                }
+              >
+                {content()}
+              </ScrollView>
+            )}
             <View accessibilityRole="tablist" style={s.tabBar}>
               {tabs.map((k, i) => {
                 const active =
@@ -1041,7 +1150,9 @@ function Order({ o, save, confirm, d, go, run }) {
               String(v ?? "")
                 .replaceAll("&", "&amp;")
                 .replaceAll("<", "&lt;")
-                .replaceAll(">", "&gt;");
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#39;");
             const html =
               '<html><head><meta charset="utf-8"></head><body style="padding:32px;font:18px sans-serif;color:#153f34"><h1>' +
               escape(o.brand) +
@@ -1092,7 +1203,10 @@ function Order({ o, save, confirm, d, go, run }) {
               w.document.write(html);
               w.document.close();
               w.print();
-            } else await require("expo-print").printAsync({ html });
+            } else {
+              suspendLock(30000);
+              await require("expo-print").printAsync({ html });
+            }
           })
         }
       >

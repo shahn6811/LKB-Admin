@@ -6,6 +6,8 @@ build-next/
 build/
 dist/
 *.log
+*.apk
+*.aab
 .env*
 *.pem
 *.p8

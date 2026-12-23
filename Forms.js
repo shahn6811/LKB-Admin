@@ -4,6 +4,7 @@ import * as Picker from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { T, B, s, Field } from "./ui";
 import { base } from "./store";
+import { suspendLock } from "./Device";
 const split = (v) =>
   v
     .split(",")
@@ -34,6 +35,7 @@ function number(v) {
   return +v;
 }
 async function pickPhoto() {
+  suspendLock(60000);
   const r = await Picker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     quality: 1,

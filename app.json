@@ -6,13 +6,22 @@
     "scheme": "lkbadmin",
     "orientation": "portrait",
     "icon": "./icon.png",
+    "splash": {
+      "image": "./icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#153F34"
+    },
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.linenkhadibhandar.admin",
       "supportsTablet": true
     },
     "android": {
-      "package": "com.linenkhadibhandar.admin"
+      "package": "com.linenkhadibhandar.admin",
+      "adaptiveIcon": {
+        "foregroundImage": "./icon.png",
+        "backgroundColor": "#153F34"
+      }
     },
     "web": {
       "bundler": "metro"

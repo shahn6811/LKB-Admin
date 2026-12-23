@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { View, ScrollView, Platform, Share } from "react-native";
 import { T, B, Field, s } from "./ui";
 import { api, money } from "./store";
-import { forget } from "./Device";
+import { forget, suspendLock } from "./Device";
 import Papa from "papaparse";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { getDocumentAsync } from "expo-document-picker";
@@ -18,7 +18,11 @@ export const menu = [
   "Security",
   "Notifications",
 ];
-const num = (x) => (String(x ?? "").trim() !== "" ? Number(x) : null);
+const num = (x) => {
+  if (x == null || String(x).trim() === "") return null;
+  const n = Number(x);
+  return Number.isFinite(n) ? n : null;
+};
 const matches = (q, ...xs) =>
   xs.join(" ").toLowerCase().includes(q.trim().toLowerCase());
 const day = (v) =>
@@ -69,6 +73,7 @@ function Scanner({ found }) {
         onPress={async () => {
           if (active) return set(false);
           if (perm?.granted || (await request()).granted) {
+            suspendLock(60000);
             note("");
             set(true);
           } else note("Allow camera access or search by SKU.");
@@ -589,6 +594,7 @@ export function Tools(props) {
               alt
               onPress={() =>
                 run(async () => {
+                  suspendLock(60000);
                   const r = await getDocumentAsync({
                     type: "*/*",
                     copyToCacheDirectory: true,
@@ -609,11 +615,19 @@ export function Tools(props) {
             >
               Choose CSV
             </B>
-            <Field title="CSV rows" multiline value={raw} onChangeText={text} />
+            <Field
+              title="CSV rows"
+              multiline
+              maxLength={180000}
+              value={raw}
+              onChangeText={text}
+            />
             <B
               disabled={!raw}
               onPress={() =>
                 run(async () => {
+                  if (raw.length > 180000)
+                    throw Error("CSV text exceeds 180 KB limit.");
                   const result = Papa.parse(
                     raw.replace(/^\uFEFF/, "").trim(),
                     {
@@ -630,13 +644,41 @@ export function Tools(props) {
                     result.data.length > 100
                   )
                     throw Error("Check header and row count.");
-                  const rows = result.data.map((r) => ({
-                    ...r,
-                    price: num(r.price),
-                    weight: num(r.weight),
-                    options: r.options.split("|"),
-                    quantity: r.quantity.split("|").map(num),
-                  }));
+                  const rows = result.data.map((r, i) => {
+                    const price = num(r.price),
+                      weight = num(r.weight),
+                      options = String(r.options || "")
+                        .split("|")
+                        .map((o) => o.trim())
+                        .filter(Boolean),
+                      quantity = String(r.quantity || "")
+                        .split("|")
+                        .map(num);
+                    if (
+                      !["fabric", "garment"].includes(r.type) ||
+                      !Number.isInteger(price) ||
+                      price <= 0 ||
+                      !Number.isInteger(weight) ||
+                      weight < 0 ||
+                      !options.length ||
+                      quantity.length !==
+                        (r.type === "fabric" ? 1 : options.length) ||
+                      quantity.some((q) => q == null || q < 0)
+                    )
+                      throw Error(
+                        `Check row ${i + 2}: type, price, weight, options and quantities.`,
+                      );
+                    return {
+                      id: r.id,
+                      name: r.name,
+                      color: r.color,
+                      type: r.type,
+                      price,
+                      weight,
+                      options,
+                      quantity,
+                    };
+                  });
                   confirm("Import " + rows.length + " hidden drafts?", () =>
                     send("import", { rows }),
                   );
@@ -842,7 +884,7 @@ export function Tools(props) {
               <T>
                 Backup ·{" "}
                 {m.metrics.backupError
-                  ? "Check Windows logs"
+                  ? "Check server logs"
                   : m.backup || "No backup recorded"}
               </T>
               <T>Products ready · {m.readiness.ready}</T>

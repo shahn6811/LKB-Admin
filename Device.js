@@ -64,6 +64,12 @@ export async function remember(fields) {
   await Secure.setItemAsync(key, JSON.stringify({ ...fields, base }), opts);
   await Secure.setItemAsync(prefix + "saved", "yes");
 }
+let lockEnabled = false,
+  lockSuspendedUntil = 0;
+export function suspendLock(ms = 20000) {
+  lockSuspendedUntil = Date.now() + ms;
+}
+export const isLockSuspended = () => Date.now() < lockSuspendedUntil;
 export function QuickLogin({ run, login, save, setSave }) {
   const [ready, set] = useState(false);
   useEffect(() => {
@@ -80,7 +86,18 @@ export function QuickLogin({ run, login, save, setSave }) {
           alt
           onPress={() =>
             run(async () => {
-              const raw = await Secure.getItemAsync(key, opts);
+              let raw;
+              try {
+                raw = await Secure.getItemAsync(key, opts);
+              } catch (e) {
+                const msg = String(e?.message || "");
+                if (/cancel/i.test(msg)) throw e;
+                await forget();
+                set(false);
+                throw Error(
+                  "Biometrics changed on this device. Sign in with password to re-enrol.",
+                );
+              }
               if (!raw) throw Error("Use your password and enrol again.");
               const { base: url, ...data } = JSON.parse(raw);
               if (url !== base)
@@ -99,7 +116,6 @@ export function QuickLogin({ run, login, save, setSave }) {
     </>
   );
 }
-let lockEnabled = false;
 export function Privacy({ children }) {
   const [ready, setReady] = useState(!native),
     [locked, set] = useState(false),
@@ -114,7 +130,7 @@ export function Privacy({ children }) {
       .catch(() => set(true))
       .finally(() => setReady(true));
     const sub = AppState.addEventListener("change", (v) => {
-      if (v === "background" && lockEnabled) set(true);
+      if (v === "background" && lockEnabled && !isLockSuspended()) set(true);
     });
     return () => sub.remove();
   }, []);
