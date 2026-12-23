@@ -349,6 +349,7 @@ export function Settings({ d, save, dirty, featured, confirm, busy, run }) {
       {[
         ["brand", "Shop name"],
         ["location", "Location"],
+        ["hours", "Opening hours"],
         ["phone", "Phone"],
         ["supportEmail", "Support email"],
         ["mapUrl", "Google Maps link"],

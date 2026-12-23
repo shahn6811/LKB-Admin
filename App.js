@@ -21,6 +21,7 @@ import {
   AppState,
   ActivityIndicator,
   Linking,
+  Share,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
@@ -481,9 +482,14 @@ function Store() {
         <View style={s.between}>
           <T style={s.small}>
             #{o.id.slice(0, 7)} · {date(o.date)}
+            {o.pickup ? " · Pickup" : ""}
           </T>
           <Badge tone={statusTone(o.status)}>
-            {labels[o.status] || o.status}
+            {o.pickup && o.status === "shipped"
+              ? "Ready for pickup"
+              : o.pickup && o.status === "delivered"
+                ? "Picked up"
+                : labels[o.status] || o.status}
           </Badge>
         </View>
       </Pressable>
@@ -585,6 +591,9 @@ function Store() {
                 All orders
               </B>
             </View>
+            <B alt onPress={() => go("Counter sale")}>
+              Counter sale · walk-in stock
+            </B>
             <View style={s.between}>
               <T style={s.heading}>Recent orders</T>
               <Badge tone="neutral">
@@ -651,6 +660,33 @@ function Store() {
                       : p.options.reduce((a, k) => a + p.stock[k], 0) + " pcs"}
                   </T>
                 </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={"Share " + p.id}
+                  hitSlop={8}
+                  onPress={(e) => {
+                    e?.stopPropagation?.();
+                    Share.share({
+                      message:
+                        p.name +
+                        " (" +
+                        p.id +
+                        ") — " +
+                        money(p.price) +
+                        (p.fabric ? " / m" : "") +
+                        "\nIn stock: " +
+                        (p.fabric
+                          ? p.stock.roll + " m"
+                          : p.options.reduce((a, k) => a + p.stock[k], 0) +
+                            " pcs") +
+                        (c.brand ? "\n" + c.brand : "") +
+                        (c.location ? " · " + c.location : ""),
+                    }).catch(() => {});
+                  }}
+                  style={{ paddingHorizontal: 8, paddingVertical: 10 }}
+                >
+                  <T style={[s.link, { fontSize: 13 }]}>Share</T>
+                </Pressable>
                 <Icon name="Next" size={18} />
               </Pressable>
             ))}
@@ -788,6 +824,7 @@ function Store() {
               [
                 "Inventory & team",
                 [
+                  ["Counter sale", "Counter sale (walk-in)"],
                   ["Reports", "Reports"],
                   ["Bulk inventory", "Bulk inventory"],
                   ["Purchases", "Purchases"],
@@ -1130,10 +1167,20 @@ function Order({ o, save, confirm, d, go, run }) {
       <T style={s.label}>
         #{o.id.slice(0, 8)} · {date(o.date)}
       </T>
-      <T style={s.title}>{labels[o.status] || o.status}</T>
+      <T style={s.title}>
+        {o.pickup && o.status === "shipped"
+          ? "Ready for pickup"
+          : o.pickup && o.status === "delivered"
+            ? "Picked up"
+            : labels[o.status] || o.status}
+      </T>
+      {o.pickup && <Badge tone="ok">Store pickup · Free</Badge>}
       {stepIndex >= 0 && (
         <View style={[s.row, { gap: 6 }]}>
-          {["Placed", "Packed", "Shipped", "Delivered"].map((lbl, idx) => (
+          {(o.pickup
+            ? ["Placed", "Packed", "Ready", "Picked up"]
+            : ["Placed", "Packed", "Shipped", "Delivered"]
+          ).map((lbl, idx) => (
             <View key={lbl} style={{ flex: 1, gap: 4 }}>
               <View
                 style={{
@@ -1162,6 +1209,7 @@ function Order({ o, save, confirm, d, go, run }) {
         </T>
         <T selectable>{o.phone}</T>
         {!!o.email && <T selectable>{o.email}</T>}
+        {!!o.note && <T>Note · {o.note}</T>}
         {o.gift && <T>Gift · {o.message}</T>}
         {!!o.tracking && <T>{o.tracking}</T>}
         {!!o.phone && (
@@ -1246,10 +1294,12 @@ function Order({ o, save, confirm, d, go, run }) {
         })}
       </View>
       <T>
-        Delivery {money(o.shipping || 0)} · Discount {money(o.discount || 0)}
+        {o.pickup ? "Store pickup · Free" : "Delivery " + money(o.shipping || 0)}{" "}
+        · Discount {money(o.discount || 0)}
       </T>
       <T style={s.price}>
-        Total {money(o.total)} · {o.cod ? "COD" : "Prepaid"}
+        Total {money(o.total)} ·{" "}
+        {o.cod ? (o.pickup ? "Pay at counter" : "COD") : "Prepaid"}
       </T>
       <B
         alt
@@ -1274,7 +1324,9 @@ function Order({ o, save, confirm, d, go, run }) {
                 "Order: " + o.id,
                 "Date: " + date(o.date),
                 "Status: " + (labels[o.status] || o.status),
-                "Payment: " + (o.cod ? "COD" : "Prepaid"),
+                "Payment: " + (o.cod ? (o.pickup ? "Pay at counter" : "COD") : "Prepaid"),
+                o.pickup ? "Fulfilment: Store pickup" : "",
+                o.note ? "Note: " + o.note : "",
                 o.name,
                 [o.address, o.city, o.state, o.pin].filter(Boolean).join(", "),
                 o.phone,
@@ -1325,7 +1377,7 @@ function Order({ o, save, confirm, d, go, run }) {
         <B onPress={() => go("Inbox")}>Resolve customer request</B>
       ) : (
         <>
-          {o.status === "packed" && (
+          {o.status === "packed" && !o.pickup && (
             <>
               <Field
                 title="Courier and tracking"
@@ -1380,31 +1432,52 @@ function Order({ o, save, confirm, d, go, run }) {
               )}
             </>
           )}
-          {(options[o.status] || []).map((next, i) => (
-            <B
-              key={next}
-              alt={!!i}
-              disabled={next === "shipped" && !tracking.trim()}
-              onPress={() =>
-                confirm(
-                  "Mark #" +
-                    o.id.slice(0, 8) +
-                    " as " +
-                    labels[next].toLowerCase() +
-                    "?",
-                  () =>
-                    save(
-                      "order",
-                      { id: o.id, status: o.status, next, tracking },
-                      "Orders",
-                      "Order updated",
-                    ),
-                )
-              }
-            >
-              {"Mark " + labels[next].toLowerCase()}
-            </B>
-          ))}
+          {o.status === "packed" && o.pickup && (
+            <Field
+              title="Pickup note (optional)"
+              placeholder="Ready at counter"
+              value={tracking}
+              onChangeText={set}
+            />
+          )}
+          {(options[o.status] || []).map((next, i) => {
+            const nextLabel = o.pickup
+              ? next === "shipped"
+                ? "ready for pickup"
+                : next === "delivered"
+                  ? "picked up"
+                  : labels[next].toLowerCase()
+              : labels[next].toLowerCase();
+            return (
+              <B
+                key={next}
+                alt={!!i}
+                disabled={next === "shipped" && !o.pickup && !tracking.trim()}
+                onPress={() =>
+                  confirm(
+                    "Mark #" + o.id.slice(0, 8) + " as " + nextLabel + "?",
+                    () =>
+                      save(
+                        "order",
+                        {
+                          id: o.id,
+                          status: o.status,
+                          next,
+                          tracking:
+                            o.pickup && next === "shipped"
+                              ? tracking.trim() || "Ready for store pickup"
+                              : tracking,
+                        },
+                        "Orders",
+                        "Order updated",
+                      ),
+                  )
+                }
+              >
+                {"Mark " + nextLabel}
+              </B>
+            );
+          })}
           {!demo &&
             !o.cod &&
             [

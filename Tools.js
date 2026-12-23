@@ -7,6 +7,7 @@ import Papa from "papaparse";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { getDocumentAsync } from "expo-document-picker";
 export const menu = [
+  "Counter sale",
   "Reports",
   "Bulk inventory",
   "Purchases",
@@ -120,6 +121,184 @@ export function Note({ x, save }) {
     </>
   );
 }
+function CounterSale({ products, costs, submit, busy, dirty }) {
+  const [q, search] = useState(""),
+    [pick, setPick] = useState(null),
+    [variant, setVariant] = useState(""),
+    [amount, setAmount] = useState("");
+  const current = pick && products.find((p) => p.id === pick);
+  const vKey = current ? (current.fabric ? "roll" : variant || current.options[0]) : "";
+  const have = current ? Number(current.stock[vKey] ?? 0) : 0;
+  const qty = num(amount);
+  const next =
+    current && qty !== null ? Math.round((have - qty) * 100) / 100 : null;
+  const mult = current?.fabric ? 2 : 1;
+  const stepOk =
+    current &&
+    qty !== null &&
+    qty > 0 &&
+    Number.isInteger(qty * mult) &&
+    next !== null &&
+    Number.isInteger(next * mult);
+  const valid = Boolean(
+    current &&
+      stepOk &&
+      next !== null &&
+      next >= 0 &&
+      Object.hasOwn(current.stock, vKey),
+  );
+  const matchesList = products
+    .filter((p) => matches(q, p.id, p.name, p.color))
+    .slice(0, 15);
+  return (
+    <>
+      <T style={s.small}>
+        Deduct walk-in counter sales immediately so online stock stays accurate.
+      </T>
+      <Scan
+        found={(x) => {
+          search(x);
+          const exact = products.find(
+            (p) => p.id.toUpperCase() === x.toUpperCase().trim(),
+          );
+          if (exact) {
+            setPick(exact.id);
+            setVariant(exact.fabric ? "roll" : exact.options[0] || "");
+            setAmount(exact.fabric ? "2" : "1");
+          }
+        }}
+      />
+      <Field title="Find SKU or product" value={q} onChangeText={search} />
+      {current ? (
+        <View style={s.card}>
+          <View style={s.between}>
+            <T style={[s.price, { flex: 1 }]}>
+              {current.id} · {current.name}
+            </T>
+            <B
+              alt
+              style={s.chip}
+              onPress={() => {
+                setPick(null);
+                setAmount("");
+              }}
+            >
+              Change
+            </B>
+          </View>
+          <T style={s.small}>
+            {money(current.price)}
+            {current.fabric ? " / m" : ""} · Stock: {have}
+            {current.fabric ? " m" : " pcs"}
+          </T>
+          {!current.fabric && (
+            <View style={s.wrap}>
+              {current.options.map((opt) => (
+                <B
+                  key={opt}
+                  style={s.chip}
+                  selected={vKey === opt}
+                  alt={vKey !== opt}
+                  onPress={() => setVariant(opt)}
+                >
+                  {opt + " (" + (current.stock[opt] ?? 0) + ")"}
+                </B>
+              ))}
+            </View>
+          )}
+          <T style={s.label}>
+            {current.fabric ? "Sold length (m)" : "Sold quantity (pcs)"}
+          </T>
+          <View style={s.wrap}>
+            {(current.fabric ? ["1", "1.5", "2", "2.5", "3"] : ["1", "2", "3"]).map(
+              (n) => (
+                <B
+                  key={n}
+                  style={s.chip}
+                  selected={amount === n}
+                  alt={amount !== n}
+                  onPress={() => {
+                    if (dirty) dirty.current = true;
+                    setAmount(n);
+                  }}
+                >
+                  {"−" + n + (current.fabric ? " m" : "")}
+                </B>
+              ),
+            )}
+          </View>
+          <Field
+            title={current.fabric ? "Custom metres (0.5 steps)" : "Custom qty"}
+            {...numeric}
+            value={amount}
+            onChangeText={(x) => {
+              if (dirty) dirty.current = true;
+              setAmount(x);
+            }}
+          />
+          {qty !== null && qty > 0 && (
+            <T style={next < 0 ? { color: "#904727" } : s.price}>
+              {next < 0
+                ? "Not enough stock (" + have + (current.fabric ? " m" : " pcs") + " left)"
+                : "New stock: " +
+                  have +
+                  " → " +
+                  next +
+                  (current.fabric ? " m" : " pcs") +
+                  " · Est. bill " +
+                  money(Math.round(qty * current.price * 100) / 100)}
+            </T>
+          )}
+          <B
+            disabled={!valid || busy}
+            onPress={() => {
+              const row = {
+                id: current.id,
+                version: current.version,
+                original: current.stock,
+                stock: { ...current.stock, [vKey]: next },
+                ...(costs
+                  ? { price: current.price, cost: costs[current.id] }
+                  : {}),
+              };
+              submit([row]);
+            }}
+          >
+            {valid
+              ? "Deduct " +
+                qty +
+                (current.fabric ? " m" : " pcs") +
+                " · " +
+                money(Math.round(qty * current.price * 100) / 100)
+              : "Deduct stock"}
+          </B>
+        </View>
+      ) : (
+        matchesList.map((p) => (
+          <B
+            key={p.id}
+            alt
+            onPress={() => {
+              setPick(p.id);
+              setVariant(p.fabric ? "roll" : p.options[0] || "");
+              setAmount(p.fabric ? "2" : "1");
+            }}
+          >
+            {p.id +
+              " · " +
+              p.name +
+              " (" +
+              (p.fabric
+                ? (p.stock.roll ?? 0) + " m"
+                : p.options.reduce((a, k) => a + (p.stock[k] ?? 0), 0) +
+                  " pcs") +
+              ")"}
+          </B>
+        ))
+      )}
+    </>
+  );
+}
 function Bulk({ products, costs, submit, busy, dirty }) {
   const [q, search] = useState(""),
     [rows, edit] = useState({});
@@ -212,6 +391,7 @@ function Bulk({ products, costs, submit, busy, dirty }) {
 export function Staff({ exit, run, busy }) {
   const [r, set] = useState({}),
     [v, edit] = useState({}),
+    [stockMode, setStockMode] = useState("counter"),
     field = form(v, edit);
   function act(action, body = {}) {
     run(async () => {
@@ -254,12 +434,41 @@ export function Staff({ exit, run, busy }) {
             Reload tasks
           </B>
           {r.products ? (
-            <Bulk
-              key={r.products.map((p) => p.version).join("-")}
-              products={r.products}
-              busy={busy}
-              submit={(rows) => act("bulk", { rows })}
-            />
+            <>
+              <View style={s.row}>
+                <B
+                  style={{ flex: 1 }}
+                  selected={stockMode === "counter"}
+                  alt={stockMode !== "counter"}
+                  onPress={() => setStockMode("counter")}
+                >
+                  Counter sale
+                </B>
+                <B
+                  style={{ flex: 1 }}
+                  selected={stockMode === "bulk"}
+                  alt={stockMode !== "bulk"}
+                  onPress={() => setStockMode("bulk")}
+                >
+                  Bulk edit
+                </B>
+              </View>
+              {stockMode === "counter" ? (
+                <CounterSale
+                  key={"c-" + r.products.map((p) => p.version).join("-")}
+                  products={r.products}
+                  busy={busy}
+                  submit={(rows) => act("bulk", { rows })}
+                />
+              ) : (
+                <Bulk
+                  key={r.products.map((p) => p.version).join("-")}
+                  products={r.products}
+                  busy={busy}
+                  submit={(rows) => act("bulk", { rows })}
+                />
+              )}
+            </>
           ) : (
             r.orders.map((o) => {
               const next =
@@ -268,21 +477,39 @@ export function Staff({ exit, run, busy }) {
                   : o.status === "packed"
                     ? "shipped"
                     : "packed";
+              const nextLabel = o.pickup
+                ? next === "shipped"
+                  ? "ready for pickup"
+                  : next === "delivered"
+                    ? "picked up"
+                    : next
+                : next;
               return (
                 <View style={s.card} key={o.id}>
                   <T style={s.price}>
-                    {o.name} · {o.status}
+                    {o.name} ·{" "}
+                    {o.pickup && o.status === "shipped"
+                      ? "Ready for pickup"
+                      : o.status}
+                    {o.pickup ? " · Pickup" : ""}
                   </T>
                   <T selectable>
-                    {o.phone} · {o.address} {o.pin}
+                    {o.phone}
+                    {o.pickup ? " · Store pickup" : " · " + o.address + " " + o.pin}
                   </T>
-                  {o.cod && <T>Collect {money(o.total)}</T>}
+                  {!!o.note && <T style={s.small}>Note: {o.note}</T>}
+                  {o.cod && (
+                    <T>
+                      {o.pickup ? "Collect at counter " : "Collect "}
+                      {money(o.total)}
+                    </T>
+                  )}
                   {o.lines.map((l, i) => (
                     <T key={i}>
                       {l.id} · {l.name} · {l.option} × {l.qty}
                     </T>
                   ))}
-                  {next === "shipped" && field(o.id, "Tracking")}
+                  {next === "shipped" && !o.pickup && field(o.id, "Tracking")}
                   <B
                     disabled={busy}
                     onPress={() =>
@@ -294,7 +521,7 @@ export function Staff({ exit, run, busy }) {
                       })
                     }
                   >
-                    {"Mark " + next}
+                    {"Mark " + nextLabel}
                   </B>
                 </View>
               );
@@ -463,6 +690,21 @@ export function Tools(props) {
   const send = (action, body) => save("manage", { ...body, action }, k);
   function page() {
     switch (k) {
+      case "Counter sale":
+        return (
+          <CounterSale
+            key={"c-" + d.products.map((p) => p.version).join("-")}
+            products={d.products}
+            costs={m.costs}
+            dirty={dirty}
+            busy={busy}
+            submit={(rows) =>
+              confirm("Deduct walk-in stock for " + rows[0].id + "?", () =>
+                send("bulk", { rows }),
+              )
+            }
+          />
+        );
       case "Reports":
         return <Reports {...props} />;
       case "Bulk inventory":
