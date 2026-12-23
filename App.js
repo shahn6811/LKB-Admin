@@ -26,6 +26,28 @@ import { StatusBar } from "expo-status-bar";
 
 import { T, B, s, Icon, green, paper, line, clay } from "./ui";
 import { api } from "./store";
+class ErrorBoundary extends React.Component {
+  state = { error: null };
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error) {
+    console.error("App render error", error?.message);
+  }
+  render() {
+    if (this.state.error)
+      return (
+        <View style={s.center}>
+          <T style={s.heading}>Something went wrong</T>
+          <T style={s.small}>
+            {this.state.error?.message || "Unexpected display error."}
+          </T>
+          <B onPress={() => this.setState({ error: null })}>Try again</B>
+        </View>
+      );
+    return this.props.children;
+  }
+}
 export default function App() {
   const [fonts, err] = useFonts({
     Display: require("@expo-google-fonts/cormorant-garamond/600SemiBold/CormorantGaramond_600SemiBold.ttf"),
@@ -36,9 +58,11 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       {fonts || err ? (
-        <Privacy>
-          <Store />
-        </Privacy>
+        <ErrorBoundary>
+          <Privacy>
+            <Store />
+          </Privacy>
+        </ErrorBoundary>
       ) : (
         <ActivityIndicator />
       )}
@@ -807,8 +831,10 @@ function Store() {
   );
 }
 function Order({ o, save, confirm, d, go, run }) {
-  const [tracking, set] = useState("");
-  const demo = d.settings?.mode === "demo";
+  const [tracking, set] = useState(""),
+    [box, setBox] = useState({ length: "", breadth: "", height: "", weight: "" });
+  const demo = d.settings?.mode === "demo",
+    live = d.settings?.mode === "live";
   const options = {
     paid: ["packed"],
     "test-paid": ["packed", "cancelled", "test-refunded"],
@@ -921,11 +947,59 @@ function Order({ o, save, confirm, d, go, run }) {
       ) : (
         <>
           {o.status === "packed" && (
-            <Field
-              title="Courier and tracking"
-              value={tracking}
-              onChangeText={set}
-            />
+            <>
+              <Field
+                title="Courier and tracking"
+                value={tracking}
+                onChangeText={set}
+              />
+              {live && !o.shipment && (
+                <View style={s.card}>
+                  <T style={s.heading}>Book Shiprocket shipment</T>
+                  {[
+                    ["length", "Length (cm)"],
+                    ["breadth", "Breadth (cm)"],
+                    ["height", "Height (cm)"],
+                    ["weight", "Weight (kg)"],
+                  ].map(([k, label]) => (
+                    <Field
+                      key={k}
+                      title={label}
+                      keyboardType="decimal-pad"
+                      value={box[k]}
+                      onChangeText={(x) => setBox({ ...box, [k]: x })}
+                    />
+                  ))}
+                  <B
+                    alt
+                    disabled={Object.values(box).some(
+                      (v) => !v.trim() || !Number.isFinite(Number(v)),
+                    )}
+                    onPress={() =>
+                      confirm("Book Shiprocket courier pickup?", () =>
+                        save(
+                          "operations",
+                          {
+                            id: o.id,
+                            task: "shipment",
+                            box: Object.fromEntries(
+                              Object.entries(box).map(([k, v]) => [
+                                k,
+                                Number(v),
+                              ]),
+                            ),
+                          },
+                          "Orders",
+                          "Shipment booked",
+                        ),
+                      )
+                    }
+                  >
+                    Book shipment
+                  </B>
+                </View>
+              )}
+            </>
           )}
           {(options[o.status] || []).map((next, i) => (
             <B
@@ -990,6 +1064,13 @@ function Order({ o, save, confirm, d, go, run }) {
 }
 function Request({ x, save, confirm, go, d }) {
   const [note, set] = useState("");
+  const target = d.orders.find((o) => o.id === x.oid);
+  const needsRefund =
+    d.settings?.mode !== "demo" &&
+    x.kind !== "exchange" &&
+    target &&
+    !target.cod &&
+    target.status !== "refunded";
   return (
     <View style={s.card}>
       <T style={s.label}>
@@ -1004,6 +1085,12 @@ function Request({ x, save, confirm, go, d }) {
       <B alt onPress={() => go("Detail", x.oid)}>
         {"Order #" + x.oid.slice(0, 8)}
       </B>
+      {needsRefund && (
+        <T style={s.small}>
+          Prepaid order: open the order above and issue the Razorpay refund
+          before marking this request completed.
+        </T>
+      )}
       <Field title="Customer note" value={note} onChangeText={set} />
       {x.kind === "return" &&
         x.state === "approved" &&

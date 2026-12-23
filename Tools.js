@@ -319,14 +319,19 @@ function Reports({ d, save, confirm, run }) {
   ]
     .sort()
     .reverse();
+  const round2 = (n) => Math.round(n * 100) / 100;
   const data = months.map((month) => {
     const rows = sales.filter((o) => day(o.date).startsWith(month)),
       lines = rows.flatMap((o) => o.lines),
-      value = rows.reduce((n, o) => n + o.total, 0),
-      expenses = m.expenses
-        .filter((x) => x.day.startsWith(month))
-        .reduce((n, x) => n + x.amount, 0),
-      cost = lines.reduce((n, l) => n + l.units * (l.unitCost || 0), 0);
+      value = round2(rows.reduce((n, o) => n + o.total, 0)),
+      expenses = round2(
+        m.expenses
+          .filter((x) => x.day.startsWith(month))
+          .reduce((n, x) => n + x.amount, 0),
+      ),
+      cost = round2(
+        lines.reduce((n, l) => n + l.units * (l.unitCost || 0), 0),
+      );
     return {
       month,
       orders: rows.length,
@@ -335,7 +340,7 @@ function Reports({ d, save, confirm, run }) {
       expenses,
       profit: lines.some((l) => l.unitCost == null)
         ? "Missing costs"
-        : value - cost - expenses,
+        : round2(value - cost - expenses),
     };
   });
   return (
