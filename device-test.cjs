@@ -26,6 +26,7 @@ const mocks = {
     ...React,
     useState: (v) => [v, () => {}],
     useEffect: (f) => f(),
+    useRef: (v) => ({ current: v }),
   },
   "react-native": {
     Platform: { OS: "android" },

@@ -33,6 +33,24 @@ function number(v) {
   if (v == null || !String(v).trim() || !Number.isFinite(+v)) return null;
   return +v;
 }
+async function pickPhoto() {
+  const r = await Picker.launchImageLibraryAsync({
+    mediaTypes: ["images"],
+    quality: 1,
+  });
+  if (r.canceled) return null;
+  const { uri, width, height } = r.assets[0];
+  const out = await manipulateAsync(
+    uri,
+    Math.max(width, height) > 1400
+      ? [{ resize: width > height ? { width: 1400 } : { height: 1400 } }]
+      : [],
+    { compress: 0.84, format: SaveFormat.JPEG, base64: true },
+  );
+  if (!out.base64 || out.base64.length > 4000000)
+    throw Error("Choose a smaller photo.");
+  return out.base64;
+}
 export function Editor({ p, save, busy, run, dirty, note }) {
   const [v, set] = useState(() => ({
       ...{
@@ -57,25 +75,12 @@ export function Editor({ p, save, busy, run, dirty, note }) {
     keys = v.fabric ? ["roll"] : [...new Set(options)];
   function pick(extra) {
     run(async () => {
-      const r = await Picker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 1,
-      });
-      if (r.canceled) return;
-      const { uri, width, height } = r.assets[0];
-      const out = await manipulateAsync(
-        uri,
-        Math.max(width, height) > 1400
-          ? [{ resize: width > height ? { width: 1400 } : { height: 1400 } }]
-          : [],
-        { compress: 0.84, format: SaveFormat.JPEG, base64: true },
-      );
-      if (!out.base64 || out.base64.length > 4000000)
-        throw Error("Choose a smaller photo.");
+      const b64 = await pickPhoto();
+      if (!b64) return;
       change(
         extra
-          ? { gallery: [...v.gallery, "data:image/jpeg;base64," + out.base64] }
-          : { photo: out.base64 },
+          ? { gallery: [...v.gallery, "data:image/jpeg;base64," + b64] }
+          : { photo: b64 },
       );
     });
   }
@@ -87,10 +92,7 @@ export function Editor({ p, save, busy, run, dirty, note }) {
       (!v.photo && !v.image)
     )
       return note("Add a SKU, name, photo and options.");
-    const stock = {
-      ...p?.stock,
-      ...Object.fromEntries(keys.map((k) => [k, number(v.stock[k])])),
-    };
+    const stock = Object.fromEntries(keys.map((k) => [k, number(v.stock[k])]));
     save(
       "product",
       {
@@ -351,27 +353,8 @@ export function Settings({ d, save, dirty, featured, confirm, busy, run }) {
             alt
             onPress={() =>
               run(async () => {
-                const r = await Picker.launchImageLibraryAsync({
-                  mediaTypes: ["images"],
-                  quality: 1,
-                });
-                if (r.canceled) return;
-                const { uri, width, height } = r.assets[0];
-                const out = await manipulateAsync(
-                  uri,
-                  Math.max(width, height) > 1400
-                    ? [
-                        {
-                          resize:
-                            width > height ? { width: 1400 } : { height: 1400 },
-                        },
-                      ]
-                    : [],
-                  { compress: 0.84, format: SaveFormat.JPEG, base64: true },
-                );
-                if (!out.base64 || out.base64.length > 4000000)
-                  throw Error("Choose a smaller photo.");
-                banner(i, { image: "data:image/jpeg;base64," + out.base64 });
+                const b64 = await pickPhoto();
+                if (b64) banner(i, { image: "data:image/jpeg;base64," + b64 });
               })
             }
           >

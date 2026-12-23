@@ -6,7 +6,12 @@ const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 const folder = path.join(__dirname, "web-build"),
   dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "lkb-admin-")),
-  store = process.env.LKB_TEST_STORE || path.resolve(__dirname, "../store"),
+  store =
+    process.env.LKB_TEST_STORE ||
+    [path.resolve(__dirname, "../LKB-Mobile/backend"), path.resolve(__dirname, "../store")].find((d) =>
+      fs.existsSync(path.join(d, "server.mjs")),
+    ) ||
+    path.resolve(__dirname, "../store"),
   origin = "http://127.0.0.1:4192";
 let server, gateway, customerGateway, b, p;
 async function main() {

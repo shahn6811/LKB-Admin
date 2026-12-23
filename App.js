@@ -59,10 +59,13 @@ import { money, base } from "./store";
 import { Editor, Settings, Promotion } from "./Forms";
 const tabs = ["Today", "Products", "Orders", "Inbox", "Store"];
 const icons = ["Home", "Shop", "Bag", "Bell", "Account"];
-const pending = ["test-paid", "cod-due", "packed", "cod-review"];
+const pending = ["paid", "test-paid", "cod-due", "packed", "cod-review"];
 const labels = {
+  paid: "New order",
   "test-paid": "New order",
+  refunded: "Refunded",
   "test-refunded": "Refunded",
+  "refund-review": "Refund review",
   "cod-due": "COD confirmed",
   "cod-review": "Check COD",
   packed: "Packed",
@@ -145,12 +148,20 @@ function Login({ session, run, load, busy, team }) {
           </B>
         </View>
       ) : (
-        <B disabled={busy} onPress={() => run(load)}>
-          Connect to store
-        </B>
+        <View style={s.card}>
+          <T style={s.heading}>Connect to store</T>
+          <T style={s.small}>
+            {busy
+              ? "Waking up store server, this can take a moment..."
+              : "Could not reach the store yet. Tap below to retry."}
+          </T>
+          <B disabled={busy} onPress={() => run(load)}>
+            {busy ? "Connecting..." : "Connect to store"}
+          </B>
+        </View>
       )}
       <T style={[s.small, { textAlign: "center" }]}>
-        Private preview · Changes sync to the demo store
+        Linen Khadi Bhandar · Store administration
       </T>
     </ScrollView>
   );
@@ -219,9 +230,9 @@ function Store() {
       return;
     }
     const r = await api("data");
-    if (r.settings.mode !== "demo") {
+    if (!["demo", "test", "live"].includes(r.settings.mode)) {
       clear();
-      throw Error("Demo store only");
+      throw Error("Unexpected store mode: " + r.settings.mode);
     }
     auth(a);
     data(r);
@@ -230,16 +241,20 @@ function Store() {
   useEffect(() => {
     refresh();
   }, []);
+  const stateRef = useRef({});
+  stateRef.current = { d, screen, parent, go, run, load };
   useEffect(() => {
     const h = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!d || screen === "Today") return false;
-      go(parent);
+      const cur = stateRef.current;
+      if (!cur.d || cur.screen === "Today") return false;
+      cur.go(cur.parent);
       return true;
     });
     const a = AppState.addEventListener("change", (v) => {
+      const cur = stateRef.current;
       if (v === "active" && !lock.current)
-        run(async () => {
-          if (!dirty.current) return load();
+        cur.run(async () => {
+          if (!dirty.current) return cur.load();
           if (!(await api("session")).signed) clear();
         });
     });
@@ -247,12 +262,11 @@ function Store() {
       h.remove();
       a.remove();
     };
-  });
+  }, []);
   function save(path, body, target, text = "Saved") {
     return run(async () => {
       await api(path, body);
       nav(target);
-      data(null);
       await load();
       note(text);
     });
@@ -289,8 +303,12 @@ function Store() {
   const today = orders.filter(
     (o) =>
       date(o.date) === date(Date.now()) &&
-      !["cancelled", "test-refunded", "pending", "failed"].includes(o.status),
+      !["cancelled", "refunded", "test-refunded", "pending", "failed"].includes(
+        o.status,
+      ),
   );
+  const live = c.mode === "live",
+    modeLabel = live ? "Live" : c.mode === "test" ? "Test store" : "Private demo";
   const match = (...a) =>
     a.join(" ").toLowerCase().includes(query.trim().toLowerCase());
   const items = products.filter(
@@ -397,8 +415,8 @@ function Store() {
                 {money(today.reduce((a, o) => a + o.total, 0))}
               </T>
               <T style={white}>
-                Demo order value · {today.length}{" "}
-                {today.length === 1 ? "order" : "orders"}
+                {c.mode === "demo" ? "Demo order value" : "Order value"} ·{" "}
+                {today.length} {today.length === 1 ? "order" : "orders"}
               </T>
               <View style={{ height: 1, backgroundColor: "#477061" }} />
               <View style={s.row}>
@@ -598,7 +616,7 @@ function Store() {
           <>
             <T style={s.title}>Store</T>
             <View style={hero}>
-              <T style={tag}>Private demo · Owner</T>
+              <T style={tag}>{modeLabel} · Owner</T>
               <T style={[s.heading, white]}>{c.brand}</T>
               <T style={white}>
                 {products.filter((p) => p.active).length} listed ·{" "}
@@ -661,7 +679,7 @@ function Store() {
           )}
           <View>
             <T style={s.heading}>Linen Khadi</T>
-            <T style={s.label}>Admin · Private demo</T>
+            <T style={s.label}>Admin · {d ? modeLabel : "Store"}</T>
           </View>
           {busy ? (
             <ActivityIndicator />
@@ -769,6 +787,7 @@ function Store() {
 function Order({ o, save, confirm, d, go, run }) {
   const [tracking, set] = useState("");
   const options = {
+    paid: ["packed"],
     "test-paid": ["packed", "cancelled", "test-refunded"],
     "cod-review": ["cod-due", "cancelled"],
     "cod-due": ["packed", "cancelled"],
@@ -821,7 +840,9 @@ function Order({ o, save, confirm, d, go, run }) {
             const html =
               '<html><head><meta charset="utf-8"></head><body style="padding:32px;font:18px sans-serif;color:#153f34"><h1>' +
               escape(o.brand) +
-              "</h1><h2>Practice invoice</h2><p>" +
+              "</h1><h2>" +
+              (d.settings?.mode === "live" ? "Invoice" : "Practice invoice") +
+              "</h2><p>" +
               [
                 o.invoice?.seller,
                 o.invoice?.gstin,
@@ -865,7 +886,7 @@ function Order({ o, save, confirm, d, go, run }) {
           })
         }
       >
-        Print practice invoice
+        {d.settings?.mode === "live" ? "Print invoice" : "Print practice invoice"}
       </B>
       {waiting ? (
         <B onPress={() => go("Inbox")}>Resolve customer request</B>

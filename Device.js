@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { View, Platform, Switch, AppState, Modal } from "react-native";
 import Constants from "expo-constants";
 import * as Secure from "expo-secure-store";
@@ -6,10 +6,9 @@ import * as Bio from "expo-local-authentication";
 import { randomUUID } from "expo-crypto";
 import { T, B, s } from "./ui";
 import { api, base } from "./store";
-const owner = true,
-  native = Platform.OS !== "web",
+const native = Platform.OS !== "web",
   standalone = native && Constants.executionEnvironment !== "storeClient",
-  prefix = owner ? "admin." : "shop.";
+  prefix = "admin.";
 const key = prefix + "login",
   opts = {
     requireAuthentication: true,
@@ -27,18 +26,20 @@ if (notif)
     }),
   });
 export function useAlerts(open) {
+  const ref = useRef(open);
+  ref.current = open;
   useEffect(() => {
     if (!notif) return;
     const handle = (r) => {
       if (!r) return;
       const event = r.notification.request.content.data.event;
       notif.clearLastNotificationResponse();
-      open(event);
+      ref.current(event);
     };
     const sub = notif.addNotificationResponseReceivedListener(handle);
     handle(notif.getLastNotificationResponse());
     return () => sub.remove();
-  }, [open]);
+  }, []);
 }
 export async function device() {
   if (!native) return undefined;
@@ -52,7 +53,7 @@ export async function device() {
 }
 export async function forget() {
   if (native) {
-    await Secure.deleteItemAsync(key, opts);
+    await Secure.deleteItemAsync(key);
     await Secure.deleteItemAsync(prefix + "saved");
   }
 }
@@ -100,7 +101,8 @@ export function QuickLogin({ run, login, save, setSave }) {
 }
 let lockEnabled = false;
 export function Privacy({ children }) {
-  const [locked, set] = useState(native),
+  const [ready, setReady] = useState(!native),
+    [locked, set] = useState(false),
     [msg, note] = useState("");
   useEffect(() => {
     if (!native) return;
@@ -109,12 +111,14 @@ export function Privacy({ children }) {
         lockEnabled = v === "on";
         set(lockEnabled);
       })
-      .catch(() => set(true));
+      .catch(() => set(true))
+      .finally(() => setReady(true));
     const sub = AppState.addEventListener("change", (v) => {
       if (v === "background" && lockEnabled) set(true);
     });
     return () => sub.remove();
   }, []);
+  if (!ready) return null;
   return (
     <>
       {children}
@@ -145,23 +149,22 @@ export function Privacy({ children }) {
     </>
   );
 }
-export function Device({ run, hi = false }) {
+export function Device({ run }) {
   const [locked, set] = useState(lockEnabled),
     [state, show] = useState("");
   if (!native) return null;
-  const t = (a, b) => (hi ? b : a);
   async function alerts(op) {
     const id = await device(),
       send = (payload) =>
-        api(owner ? "push" : "member", {
+        api("push", {
           action: "push",
           device: id,
-          lang: hi ? "hi" : "en",
+          lang: "en",
           ...payload,
         });
     if (op === "disable") {
       await send({ op });
-      show(t("Alerts off", "सूचनाएँ बंद"));
+      show("Alerts off");
       return;
     }
     const projectId =
@@ -180,11 +183,11 @@ export function Device({ run, hi = false }) {
       throw Error("Allow notifications in phone settings.");
     const token = (await notif.getExpoPushTokenAsync({ projectId })).data;
     await send({ op, subscription: { expo: token } });
-    show(t("Alerts enabled", "सूचनाएँ चालू"));
+    show("Alerts enabled");
   }
   return (
     <View style={s.card}>
-      <T style={s.heading}>{t("This device", "यह डिवाइस")}</T>
+      <T style={s.heading}>This device</T>
       <B
         alt
         onPress={() =>
@@ -210,17 +213,15 @@ export function Device({ run, hi = false }) {
           })
         }
       >
-        {locked
-          ? t("Turn off app lock", "लॉक बंद करें")
-          : t("Lock with biometrics", "बायोमेट्रिक लॉक")}
+        {locked ? "Turn off app lock" : "Lock with biometrics"}
       </B>
       {standalone ? (
         <>
           <B alt onPress={() => run(() => alerts("enable"))}>
-            {t("Enable background alerts", "सूचनाएँ चालू करें")}
+            Enable background alerts
           </B>
           <B alt onPress={() => run(() => alerts("disable"))}>
-            {t("Disable alerts", "सूचनाएँ बंद करें")}
+            Disable alerts
           </B>
           <B
             alt
@@ -236,10 +237,7 @@ export function Device({ run, hi = false }) {
         </>
       ) : (
         <T style={s.small}>
-          {t(
-            "Face ID, saved login and remote alerts need a private build.",
-            "Face ID और पुश के लिए निजी बिल्ड ज़रूरी है।",
-          )}
+          Face ID, saved login and remote alerts need a private build.
         </T>
       )}
       {!!state && <T>{state}</T>}

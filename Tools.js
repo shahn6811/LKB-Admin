@@ -145,7 +145,7 @@ function Bulk({ products, costs, submit, busy, dirty }) {
           submit(
             Object.values(rows).map((x) => ({
               ...x,
-              price: +x.price,
+              price: num(x.price),
               cost: x.cost == null ? undefined : num(x.cost),
               stock: Object.fromEntries(
                 Object.entries(x.stock).map(([k, n]) => [k, num(n)]),
@@ -391,10 +391,11 @@ function Reports({ d, save, confirm, run }) {
         {field("amount", "Amount (₹)", numeric)}
         {field("day", "Date (YYYY-MM-DD)")}
         <B
+          disabled={!v.label?.trim() || num(v.amount) == null || num(v.amount) <= 0}
           onPress={() =>
             save(
               "manage",
-              { ...v, action: "expense", amount: +v.amount },
+              { ...v, action: "expense", amount: num(v.amount) },
               "Reports",
             )
           }

@@ -3,6 +3,7 @@ node_modules/
 
 # Build & Expo output
 .expo/
+build-check/
 build-next/
 web-build/
 dist/
