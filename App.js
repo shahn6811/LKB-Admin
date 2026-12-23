@@ -376,7 +376,9 @@ function Store() {
       ? p.stock.roll < Math.min(...p.options.map(Number)) ||
         p.stock.roll <= (m.policy?.threshold ?? 3)
       : p.options.some((k) => p.stock[k] <= (m.policy?.threshold ?? 3)));
-  const queue = orders.filter((o) => pending.includes(o.status)),
+  const isTodo = (o) =>
+    pending.includes(o.status) || (o.pickup && o.status === "shipped");
+  const queue = orders.filter(isTodo),
     issues = (m.cases || []).filter((x) =>
       ["approved", "open"].includes(x.state),
     ),
@@ -420,8 +422,10 @@ function Store() {
       match(o.id, o.name, o.phone, o.status) &&
       (mode === "All" ||
         (mode === "To do"
-          ? pending.includes(o.status)
-          : o.status === mode.toLowerCase())),
+          ? isTodo(o)
+          : mode === "Pickup"
+            ? !!o.pickup
+            : o.status === mode.toLowerCase())),
   );
   const order = orders.find((o) => o.id === selection);
   const ctx = { d, save, go, busy, run, confirm, dirty, note, load };
@@ -538,6 +542,14 @@ function Store() {
               <T style={white}>
                 {c.mode === "demo" ? "Demo order value" : "Order value"} ·{" "}
                 {today.length} {today.length === 1 ? "order" : "orders"}
+                {(() => {
+                  const codDue = today
+                    .filter((o) => o.cod && o.status !== "delivered")
+                    .reduce((a, o) => a + o.total, 0);
+                  return codDue > 0
+                    ? ` (incl. ${money(codDue)} pending COD)`
+                    : "";
+                })()}
               </T>
               <View style={{ height: 1, backgroundColor: heroRule }} />
               <View style={[s.row, { alignItems: "stretch", gap: 9 }]}>
@@ -609,100 +621,6 @@ function Store() {
                 body="New orders placed in the store will appear here right away."
               />
             )}
-          </>
-        );
-      case "Products":
-        return (
-          <>
-            <Scan
-              found={(x) => {
-                filter("All");
-                search(x);
-              }}
-            />
-            <View style={s.between}>
-              <T style={s.heading}>{items.length} products</T>
-              <B onPress={() => go("Edit")}>Add product</B>
-            </View>
-            {controls(
-              ["All", "Low stock", "Fabric", "Ready-made", "Hidden"],
-              "Search name, colour or SKU",
-            )}
-            {items.slice(0, limit).map((p) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={"Edit " + p.id}
-                key={p.id}
-                style={[s.card, s.row, { padding: 10 }]}
-                onPress={() => go("Edit", p)}
-              >
-                {p.image && (
-                  <Image
-                    source={{ uri: base + p.image }}
-                    style={[s.img, { width: 72, height: 94 }]}
-                  />
-                )}
-                <View style={{ flex: 1, gap: 5 }}>
-                  <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
-                    <T style={s.small}>{p.id}</T>
-                    <Badge tone={p.active ? "ok" : "neutral"}>
-                      {p.active ? "Listed" : "Hidden"}
-                    </Badge>
-                    {low(p) && <Badge tone="danger">Low stock</Badge>}
-                  </View>
-                  <T style={s.price} numberOfLines={2}>
-                    {p.name}
-                  </T>
-                  <T>
-                    {money(p.price)} ·{" "}
-                    {p.fabric
-                      ? p.stock.roll + " m"
-                      : p.options.reduce((a, k) => a + p.stock[k], 0) + " pcs"}
-                  </T>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={"Share " + p.id}
-                  hitSlop={8}
-                  onPress={(e) => {
-                    e?.stopPropagation?.();
-                    Share.share({
-                      message:
-                        p.name +
-                        " (" +
-                        p.id +
-                        ") — " +
-                        money(p.price) +
-                        (p.fabric ? " / m" : "") +
-                        "\nIn stock: " +
-                        (p.fabric
-                          ? p.stock.roll + " m"
-                          : p.options.reduce((a, k) => a + p.stock[k], 0) +
-                            " pcs") +
-                        (c.brand ? "\n" + c.brand : "") +
-                        (c.location ? " · " + c.location : ""),
-                    }).catch(() => {});
-                  }}
-                  style={{ paddingHorizontal: 8, paddingVertical: 10 }}
-                >
-                  <T style={[s.link, { fontSize: 13 }]}>Share</T>
-                </Pressable>
-                <Icon name="Next" size={18} />
-              </Pressable>
-            ))}
-            {moreRows(items.length)}
-          </>
-        );
-      case "Orders":
-        return (
-          <>
-            <T style={s.title}>Orders</T>
-            {controls(
-              ["All", "To do", "Packed", "Shipped", "Delivered", "Cancelled"],
-              "Search order, name or phone",
-            )}
-            {list.slice(0, limit).map(row)}
-            {moreRows(list.length)}
           </>
         );
       case "Detail":
@@ -1001,6 +919,33 @@ function Store() {
                             " pcs"}
                       </T>
                     </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={"Share " + p.id}
+                      hitSlop={8}
+                      onPress={(e) => {
+                        e?.stopPropagation?.();
+                        Share.share({
+                          message:
+                            p.name +
+                            " (" +
+                            p.id +
+                            ") — " +
+                            money(p.price) +
+                            (p.fabric ? " / m" : "") +
+                            "\nIn stock: " +
+                            (p.fabric
+                              ? p.stock.roll + " m"
+                              : p.options.reduce((a, k) => a + p.stock[k], 0) +
+                                " pcs") +
+                            (c.brand ? "\n" + c.brand : "") +
+                            (c.location ? " · " + c.location : ""),
+                        }).catch(() => {});
+                      }}
+                      style={{ paddingHorizontal: 8, paddingVertical: 10 }}
+                    >
+                      <T style={[s.link, { fontSize: 13 }]}>Share</T>
+                    </Pressable>
                     <Icon name="Next" size={18} />
                   </Pressable>
                 )}
@@ -1028,6 +973,7 @@ function Store() {
                       [
                         "All",
                         "To do",
+                        "Pickup",
                         "Packed",
                         "Shipped",
                         "Delivered",

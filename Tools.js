@@ -187,8 +187,10 @@ function CounterSale({ products, costs, submit, busy, dirty }) {
             </B>
           </View>
           <T style={s.small}>
-            {money(current.price)}
-            {current.fabric ? " / m" : ""} · Stock: {have}
+            {current.price != null
+              ? money(current.price) + (current.fabric ? " / m · " : " · ")
+              : ""}
+            Stock: {have}
             {current.fabric ? " m" : " pcs"}
           </T>
           {!current.fabric && (
@@ -245,31 +247,30 @@ function CounterSale({ products, costs, submit, busy, dirty }) {
                   " → " +
                   next +
                   (current.fabric ? " m" : " pcs") +
-                  " · Est. bill " +
-                  money(Math.round(qty * current.price * 100) / 100)}
+                  (current.price != null
+                    ? " · Est. bill " +
+                      money(Math.round(qty * current.price * 100) / 100)
+                    : "")}
             </T>
           )}
           <B
             disabled={!valid || busy}
             onPress={() => {
-              const row = {
+              submit({
                 id: current.id,
                 version: current.version,
-                original: current.stock,
-                stock: { ...current.stock, [vKey]: next },
-                ...(costs
-                  ? { price: current.price, cost: costs[current.id] }
-                  : {}),
-              };
-              submit([row]);
+                variant: vKey,
+                qty,
+              });
             }}
           >
             {valid
               ? "Deduct " +
                 qty +
                 (current.fabric ? " m" : " pcs") +
-                " · " +
-                money(Math.round(qty * current.price * 100) / 100)
+                (current.price != null
+                  ? " · " + money(Math.round(qty * current.price * 100) / 100)
+                  : "")
               : "Deduct stock"}
           </B>
         </View>
@@ -458,7 +459,7 @@ export function Staff({ exit, run, busy }) {
                   key={"c-" + r.products.map((p) => p.version).join("-")}
                   products={r.products}
                   busy={busy}
-                  submit={(rows) => act("bulk", { rows })}
+                  submit={(sale) => act("counterSale", sale)}
                 />
               ) : (
                 <Bulk
@@ -543,10 +544,12 @@ function Reports({ d, save, confirm, run }) {
       ) &&
       (!o.cod || o.status === "delivered"),
   );
+  const walkIns = m.counterSales || [];
   const months = [
     ...new Set([
       ...sales.map((o) => day(o.date).slice(0, 7)),
       ...m.expenses.map((x) => x.day.slice(0, 7)),
+      ...walkIns.map((x) => x.day.slice(0, 7)),
     ]),
   ]
     .sort()
@@ -556,6 +559,8 @@ function Reports({ d, save, confirm, run }) {
     const rows = sales.filter((o) => day(o.date).startsWith(month)),
       lines = rows.flatMap((o) => o.lines),
       value = round2(rows.reduce((n, o) => n + o.total, 0)),
+      walkInRows = walkIns.filter((x) => x.day.startsWith(month)),
+      walkIn = round2(walkInRows.reduce((n, x) => n + x.amount, 0)),
       expenses = round2(
         m.expenses
           .filter((x) => x.day.startsWith(month))
@@ -568,6 +573,8 @@ function Reports({ d, save, confirm, run }) {
       month,
       orders: rows.length,
       value,
+      walkIn,
+      walkInCount: walkInRows.length,
       cost,
       expenses,
       profit: lines.some((l) => l.unitCost == null)
@@ -580,19 +587,23 @@ function Reports({ d, save, confirm, run }) {
       <T style={s.small}>
         IST · {d.settings?.mode === "demo" ? "Demo sales" : "Sales"} including
         delivery, less recorded product costs and expenses. COD counts at
-        delivery. Refunded orders excluded.
+        delivery. Refunded orders excluded. Walk-in counter sales are tracked separately below.
       </T>
       {data.map((x) => (
         <View style={s.card} key={x.month}>
           <T style={s.label}>
             {x.month} · {x.orders} orders
+            {x.walkInCount ? ` · ${x.walkInCount} walk-in` : ""}
           </T>
           <T style={s.title}>{money(x.value)}</T>
+          {x.walkIn > 0 && (
+            <T style={s.price}>Walk-in counter sales · {money(x.walkIn)}</T>
+          )}
           <T>
             Costs {money(x.cost)} · Expenses {money(x.expenses)}
           </T>
           <T style={s.price}>
-            Estimated profit ·{" "}
+            Estimated online profit ·{" "}
             {typeof x.profit === "number" ? money(x.profit) : x.profit}
           </T>
         </View>
@@ -698,9 +709,9 @@ export function Tools(props) {
             costs={m.costs}
             dirty={dirty}
             busy={busy}
-            submit={(rows) =>
-              confirm("Deduct walk-in stock for " + rows[0].id + "?", () =>
-                send("bulk", { rows }),
+            submit={(sale) =>
+              confirm("Record walk-in sale for " + sale.id + "?", () =>
+                send("counterSale", sale),
               )
             }
           />
@@ -905,7 +916,12 @@ export function Tools(props) {
                       !options.length ||
                       quantity.length !==
                         (r.type === "fabric" ? 1 : options.length) ||
-                      quantity.some((q) => q == null || q < 0)
+                      quantity.some(
+                        (q) =>
+                          q == null ||
+                          q < 0 ||
+                          !Number.isInteger(q * (r.type === "fabric" ? 2 : 1)),
+                      )
                     )
                       throw Error(
                         `Check row ${i + 2}: type, price, weight, options and quantities.`,
@@ -1053,7 +1069,8 @@ export function Tools(props) {
                     await forget();
                     edit({});
                     dirty.current = false;
-                    note("Password updated");
+                    await load();
+                    note("Password updated", "ok");
                   }),
                 )
               }
@@ -1131,19 +1148,20 @@ export function Tools(props) {
               </T>
               <T>Products ready · {m.readiness.ready}</T>
             </View>
-            {[false, true].map((visible) => (
-              <B
-                key={String(visible)}
-                alt
-                onPress={() =>
-                  confirm("Change visibility for all samples?", () =>
-                    save("sample-visibility", { visible }, k),
-                  )
-                }
-              >
-                {visible ? "Show samples" : "Hide samples"}
-              </B>
-            ))}
+            {d.settings?.mode === "demo" &&
+              [false, true].map((visible) => (
+                <B
+                  key={String(visible)}
+                  alt
+                  onPress={() =>
+                    confirm("Change visibility for all samples?", () =>
+                      save("sample-visibility", { visible }, k),
+                    )
+                  }
+                >
+                  {visible ? "Show samples" : "Hide samples"}
+                </B>
+              ))}
             {m.readiness.issues.map((x) => (
               <T key={x.id}>
                 {x.id} · {x.reasons.join(", ")}
