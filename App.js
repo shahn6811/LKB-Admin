@@ -28,15 +28,21 @@ import {
   T,
   B,
   Banner,
+  Badge,
+  EmptyState,
+  statusTone,
   s,
   Icon,
   green,
   paper,
   line,
+  lineSoft,
   clay,
   gold,
   goldActive,
   heroRule,
+  heroTile,
+  heroBorder,
   backdrop,
 } from "./ui";
 import { api } from "./store";
@@ -218,7 +224,15 @@ function Login({ session, run, load, busy, team }) {
     </ScrollView>
   );
 }
-const hero = { backgroundColor: green, borderRadius: 20, padding: 22, gap: 10 },
+const hero = {
+    backgroundColor: green,
+    borderRadius: 22,
+    padding: 22,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: heroBorder,
+    ...s.heroShadow,
+  },
   white = { color: paper },
   tag = [s.label, { color: gold }];
 function Store() {
@@ -447,24 +461,37 @@ function Store() {
         accessibilityRole="button"
         accessibilityLabel={"Order " + o.id}
         onPress={() => go("Detail", o.id)}
-        style={s.card}
+        style={({ pressed }) => [
+          s.card,
+          { gap: 8, opacity: pressed ? 0.85 : 1 },
+        ]}
       >
         <View style={s.between}>
-          <T style={[s.price, { flex: 1 }]}>{o.name}</T>
-          <T style={s.price}>{money(o.total)}</T>
+          <T style={[s.price, { flex: 1 }]} numberOfLines={1}>
+            {o.name}
+          </T>
+          <T style={[s.price, { fontVariant: ["tabular-nums"] }]}>
+            {money(o.total)}
+          </T>
         </View>
         <View style={s.between}>
           <T style={s.small}>
             #{o.id.slice(0, 7)} · {date(o.date)}
           </T>
-          <T style={s.link}>{labels[o.status] || o.status}</T>
+          <Badge tone={statusTone(o.status)}>
+            {labels[o.status] || o.status}
+          </Badge>
         </View>
       </Pressable>
     );
   }
   function moreRows(n) {
     return n === 0 ? (
-      <T style={s.small}>Nothing here yet.</T>
+      <EmptyState
+        icon="Package"
+        title="Nothing here yet"
+        body="Try clearing your search or choosing another filter."
+      />
     ) : n > limit ? (
       <B alt onPress={() => more(limit + 24)}>
         Show more
@@ -485,7 +512,17 @@ function Store() {
                 <T style={tag}>Today · IST</T>
                 <T style={[s.small, white]}>{date(Date.now())}</T>
               </View>
-              <T style={[s.title, white, { fontSize: 40, lineHeight: 48 }]}>
+              <T
+                style={[
+                  s.title,
+                  white,
+                  {
+                    fontSize: 42,
+                    lineHeight: 48,
+                    fontVariant: ["tabular-nums"],
+                  },
+                ]}
+              >
                 {money(today.reduce((a, o) => a + o.total, 0))}
               </T>
               <T style={white}>
@@ -493,7 +530,7 @@ function Store() {
                 {today.length} {today.length === 1 ? "order" : "orders"}
               </T>
               <View style={{ height: 1, backgroundColor: heroRule }} />
-              <View style={[s.row, { alignItems: "flex-start", gap: 12 }]}>
+              <View style={[s.row, { alignItems: "stretch", gap: 9 }]}>
                 {[
                   [queue.length, "To pack or ship", "Orders", "To do"],
                   [
@@ -509,15 +546,33 @@ function Store() {
                     accessibilityRole="button"
                     accessibilityLabel={`${n} ${l}`}
                     onPress={() => go(k, null, f)}
-                    style={{ flex: 1, gap: 2 }}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      gap: 3,
+                      paddingVertical: 11,
+                      paddingHorizontal: 10,
+                      borderRadius: 14,
+                      backgroundColor: heroTile,
+                      opacity: pressed ? 0.78 : 1,
+                    })}
                   >
-                    <T style={[s.heading, white]}>{n}</T>
-                    <T style={[s.small, white]}>{l}</T>
+                    <T
+                      style={[
+                        s.heading,
+                        white,
+                        { fontVariant: ["tabular-nums"] },
+                      ]}
+                    >
+                      {n}
+                    </T>
+                    <T style={[s.small, white, { fontSize: 12, lineHeight: 16 }]}>
+                      {l}
+                    </T>
                   </Pressable>
                 ))}
               </View>
             </View>
-            {c.paused && <T style={s.link}>Checkout is paused</T>}
+            {c.paused && <Badge tone="danger">Checkout is paused</Badge>}
             <View style={s.row}>
               <B style={{ flex: 1 }} onPress={() => go("Edit")}>
                 ＋ Product
@@ -528,13 +583,19 @@ function Store() {
             </View>
             <View style={s.between}>
               <T style={s.heading}>Recent orders</T>
-              <T style={s.small}>
+              <Badge tone="neutral">
                 {products.length}{" "}
                 {products.length === 1 ? "product" : "products"}
-              </T>
+              </Badge>
             </View>
             {orders.slice(0, 5).map(row)}
-            {!orders.length && <T>New orders will appear here.</T>}
+            {!orders.length && (
+              <EmptyState
+                icon="Bag"
+                title="No orders yet"
+                body="New orders placed in the store will appear here right away."
+              />
+            )}
           </>
         );
       case "Products":
@@ -568,18 +629,23 @@ function Store() {
                     style={[s.img, { width: 72, height: 94 }]}
                   />
                 )}
-                <View style={{ flex: 1, gap: 4 }}>
-                  <T style={s.small}>
-                    {p.id} · {p.active ? "Listed" : "Hidden"}
+                <View style={{ flex: 1, gap: 5 }}>
+                  <View style={[s.row, { gap: 6, flexWrap: "wrap" }]}>
+                    <T style={s.small}>{p.id}</T>
+                    <Badge tone={p.active ? "ok" : "neutral"}>
+                      {p.active ? "Listed" : "Hidden"}
+                    </Badge>
+                    {low(p) && <Badge tone="danger">Low stock</Badge>}
+                  </View>
+                  <T style={s.price} numberOfLines={2}>
+                    {p.name}
                   </T>
-                  <T style={s.price}>{p.name}</T>
                   <T>
                     {money(p.price)} ·{" "}
                     {p.fabric
                       ? p.stock.roll + " m"
                       : p.options.reduce((a, k) => a + p.stock[k], 0) + " pcs"}
                   </T>
-                  {low(p) && <T style={s.link}>Low stock</T>}
                 </View>
                 <Icon name="Next" size={18} />
               </Pressable>
@@ -616,7 +682,13 @@ function Store() {
             {issues.map((x) => (
               <Request key={x.id} {...ctx} x={x} />
             ))}
-            {!issues.length && <T>No open requests.</T>}
+            {!issues.length && (
+              <EmptyState
+                icon="Check"
+                title="All caught up"
+                body="No open customer requests."
+              />
+            )}
             <T style={s.heading}>Reviews · {reviews.length}</T>
             {reviews.slice(0, limit).map((r) => (
               <View key={r.member + r.sku} style={s.card}>
@@ -699,47 +771,65 @@ function Store() {
                 {m.customers.length} customers
               </T>
             </View>
-            <T style={s.label}>Shop</T>
             {[
-              ["Settings", "Shop details & checkout"],
-              ["Featured", "Featured products"],
-              ["Coupons", "Coupons"],
-              ["Customers", "Customer directory"],
-            ].map(([k, l]) => (
-              <B key={k} alt onPress={() => go(k)}>
-                <View style={[s.between, { width: "100%" }]}>
-                  <T style={s.price}>{l}</T>
-                  <Icon name="Next" />
+              [
+                "Shop",
+                [
+                  ["Settings", "Shop details & checkout"],
+                  ["Featured", "Featured products"],
+                  ["Coupons", "Coupons"],
+                  ["Customers", "Customer directory"],
+                ],
+              ],
+              [
+                "Inventory & team",
+                [
+                  ["Reports", "Reports"],
+                  ["Bulk inventory", "Bulk inventory"],
+                  ["Purchases", "Purchases"],
+                  ["Stock history", "Stock history"],
+                  ["Import CSV", "Import CSV"],
+                  ["Staff", "Staff"],
+                ],
+              ],
+              [
+                "System",
+                [
+                  ["Store rules", "Store rules"],
+                  ["System health", "System health"],
+                  ["Security", "Security"],
+                  ["Notifications", "Notifications"],
+                ],
+              ],
+            ].map(([group, rows]) => (
+              <View key={group} style={{ gap: 8 }}>
+                <T style={[s.label, { paddingLeft: 4 }]}>{group}</T>
+                <View style={[s.card, { padding: 0, gap: 0, overflow: "hidden" }]}>
+                  {rows.map(([k, l], idx) => (
+                    <Pressable
+                      key={k}
+                      accessibilityRole="button"
+                      accessibilityLabel={l}
+                      onPress={() => go(k)}
+                      style={({ pressed }) => [
+                        s.between,
+                        {
+                          paddingHorizontal: 16,
+                          paddingVertical: 15,
+                          minHeight: 54,
+                          borderTopWidth: idx ? 1 : 0,
+                          borderColor: lineSoft,
+                          backgroundColor: pressed ? "#f5f2e9" : "transparent",
+                        },
+                      ]}
+                    >
+                      <T style={s.price}>{l}</T>
+                      <Icon name="Next" size={18} color={clay} />
+                    </Pressable>
+                  ))}
                 </View>
-              </B>
+              </View>
             ))}
-            <T style={s.label}>Inventory & team</T>
-            {[
-              "Reports",
-              "Bulk inventory",
-              "Purchases",
-              "Stock history",
-              "Import CSV",
-              "Staff",
-            ].map((k) => (
-              <B key={k} alt onPress={() => go(k)}>
-                <View style={[s.between, { width: "100%" }]}>
-                  <T style={s.price}>{k}</T>
-                  <Icon name="Next" />
-                </View>
-              </B>
-            ))}
-            <T style={s.label}>System</T>
-            {["Store rules", "System health", "Security", "Notifications"].map(
-              (k) => (
-                <B key={k} alt onPress={() => go(k)}>
-                  <View style={[s.between, { width: "100%" }]}>
-                    <T style={s.price}>{k}</T>
-                    <Icon name="Next" />
-                  </View>
-                </B>
-              ),
-            )}
             <B
               danger
               onPress={() =>
@@ -821,15 +911,7 @@ function Store() {
             >
               {content()}
             </ScrollView>
-            <View
-              accessibilityRole="tablist"
-              style={{
-                flexDirection: "row",
-                backgroundColor: green,
-                borderRadius: 18,
-                margin: 6,
-              }}
-            >
+            <View accessibilityRole="tablist" style={s.tabBar}>
               {tabs.map((k, i) => {
                 const active =
                   k === screen || (!tabs.includes(screen) && parent === k);
@@ -846,10 +928,30 @@ function Store() {
                     onPress={() => go(k)}
                     style={s.tab}
                   >
+                    {active && <View style={s.tabDot} />}
                     <Icon name={icons[i]} color={color} />
-                    <T style={{ fontSize: 12, color }}>
+                    {k === "Inbox" && alerts > 0 && (
+                      <View style={s.tabBadge}>
+                        <T
+                          style={{
+                            fontFamily: "Bold",
+                            fontSize: 10,
+                            lineHeight: 12,
+                            color: green,
+                          }}
+                        >
+                          {alerts > 9 ? "9+" : alerts}
+                        </T>
+                      </View>
+                    )}
+                    <T
+                      style={{
+                        fontFamily: active ? "Bold" : "Sans",
+                        fontSize: 12,
+                        color,
+                      }}
+                    >
                       {k}
-                      {k === "Inbox" && alerts ? " · " + alerts : ""}
                     </T>
                   </Pressable>
                 );
