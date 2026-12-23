@@ -401,13 +401,17 @@ export function Settings({ d, save, dirty, featured, confirm, busy, run }) {
       <B
         disabled={busy}
         onPress={() =>
-          confirm("Apply changes to the demo shop?", () =>
-            save(
-              "settings",
-              { ...v, pins: split(pins), shipping: number(v.shipping) },
-              "Store",
-              "Settings saved",
-            ),
+          confirm(
+            v.mode === "live"
+              ? "Apply changes to the live shop?"
+              : "Apply changes to the demo shop?",
+            () =>
+              save(
+                "settings",
+                { ...v, pins: split(pins), shipping: number(v.shipping) },
+                "Store",
+                "Settings saved",
+              ),
           )
         }
       >

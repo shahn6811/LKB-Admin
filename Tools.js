@@ -337,8 +337,9 @@ function Reports({ d, save, confirm, run }) {
   return (
     <>
       <T style={s.small}>
-        IST · Demo sales including delivery, less recorded product costs and
-        expenses. COD counts at delivery. Refunded orders excluded.
+        IST · {d.settings?.mode === "demo" ? "Demo sales" : "Sales"} including
+        delivery, less recorded product costs and expenses. COD counts at
+        delivery. Refunded orders excluded.
       </T>
       {data.map((x) => (
         <View style={s.card} key={x.month}>

@@ -786,14 +786,15 @@ function Store() {
 }
 function Order({ o, save, confirm, d, go, run }) {
   const [tracking, set] = useState("");
+  const demo = d.settings?.mode === "demo";
   const options = {
     paid: ["packed"],
     "test-paid": ["packed", "cancelled", "test-refunded"],
     "cod-review": ["cod-due", "cancelled"],
     "cod-due": ["packed", "cancelled"],
-    packed: ["shipped", "cancelled"],
+    packed: demo || o.cod ? ["shipped", "cancelled"] : ["shipped"],
     shipped: ["delivered"],
-    delivered: ["test-refunded"],
+    delivered: demo ? ["test-refunded"] : [],
   };
   const waiting = d.management.cases.some(
     (x) => x.oid === o.id && ["open", "approved"].includes(x.state),
@@ -952,16 +953,22 @@ function Request({ x, save, confirm, go, d }) {
         !x.jobs.some((j) => j.kind === "refund") && (
           <B
             onPress={() =>
-              confirm("Confirm inspection and simulate COD refund?", () =>
-                save(
-                  "manage",
-                  { action: "codRefund", id: x.id, note, inspected: true },
-                  "Inbox",
-                ),
+              confirm(
+                d.settings?.mode === "live"
+                  ? "Confirm inspection and issue COD refund?"
+                  : "Confirm inspection and simulate COD refund?",
+                () =>
+                  save(
+                    "manage",
+                    { action: "codRefund", id: x.id, note, inspected: true },
+                    "Inbox",
+                  ),
               )
             }
           >
-            Simulate COD refund
+            {d.settings?.mode === "live"
+              ? "Issue COD refund"
+              : "Simulate COD refund"}
           </B>
         )}
       {[x.state === "open" ? "approved" : "completed", "declined"].map(

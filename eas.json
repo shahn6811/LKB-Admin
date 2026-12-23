@@ -1,10 +1,26 @@
 {
+  "cli": {
+    "appVersionSource": "local"
+  },
   "build": {
     "private": {
       "distribution": "internal",
       "environment": "preview",
       "android": {
         "buildType": "apk"
+      },
+      "ios": {
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_STORE_URL": "https://linen-khadi-bhandar.onrender.com"
+      }
+    },
+    "production": {
+      "distribution": "store",
+      "environment": "production",
+      "android": {
+        "buildType": "app-bundle"
       },
       "ios": {
         "simulator": false
